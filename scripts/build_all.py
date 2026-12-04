@@ -6,8 +6,11 @@
    içeriğin tek kaynağı bu dosya).
 2. Örnek alanını (ex) liste biçimine getirip dosyayı geri yazar (biçim tek düze kalsın).
 3. Uygulamanın kelime verisini ve ses haritasını üretir (mobile/src/uretilen/: kelimeler.json, sesler.js).
+4. Flutter uygulamasına (flutter/) aynı veriyi ve sesleri koyar (flutter/assets/veri/kelimeler.json,
+   flutter/assets/audio/*.mp3 — sesler git'te değil, her derlemede mobile/assets/audio'dan kopyalanır).
 """
 import json
+import shutil
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -61,12 +64,36 @@ def render_mobile(groups):
     print(f"mobile/src/uretilen: kelimeler.json {len(veri)} bayt, {len(sesler)} ses")
 
 
+def render_flutter(groups):
+    """Flutter uygulaması için: sıralı kelime verisi ve ses kayıtlarının kopyası (değişmeyenler atlanır)."""
+    groups = sort_items(groups)
+    veri_dir = ROOT / "flutter" / "assets" / "veri"
+    veri_dir.mkdir(parents=True, exist_ok=True)
+    veri = json.dumps(groups, ensure_ascii=False, separators=(",", ":"))
+    (veri_dir / "kelimeler.json").write_text(veri + "\n", encoding="utf-8")
+    kaynak = ROOT / "mobile" / "assets" / "audio"
+    hedef = ROOT / "flutter" / "assets" / "audio"
+    hedef.mkdir(parents=True, exist_ok=True)
+    adlar = {p.name for p in kaynak.glob("*.mp3")}
+    for eski in hedef.glob("*.mp3"):
+        if eski.name not in adlar:
+            eski.unlink()
+    kopya = 0
+    for ad in adlar:
+        k, h = kaynak / ad, hedef / ad
+        if not h.exists() or h.stat().st_size != k.stat().st_size or h.stat().st_mtime < k.stat().st_mtime:
+            shutil.copy2(k, h)
+            kopya += 1
+    print(f"flutter/assets: kelimeler.json {len(veri)} bayt, {len(adlar)} ses ({kopya} kopyalandı)")
+
+
 def main():
     groups = load_groups()
     normalize_examples(groups)
     with open(ROOT / "data" / "all_groups.json", "w", encoding="utf-8") as f:
         json.dump(groups, f, ensure_ascii=False, indent=1)
     render_mobile(groups)
+    render_flutter(groups)
     done = [g["no"] for g in groups if all(it.get("ok") for it in g["items"])]
     print("okunuşu tam gruplar:", done)
 

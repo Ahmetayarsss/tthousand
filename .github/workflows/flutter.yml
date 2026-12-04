@@ -1,0 +1,135 @@
+name: Flutter
+
+# Flutter sürümü (flutter/): testler, kod denetimi, Android APK ve Windows derlemesi. YAYIN YAPMAZ: derlenenler yalnız
+# iş akışı çıktısı (artifact) olarak durur. Telefonlara giden APK hâlâ build-apk.yml'den (mobile/) çıkar; geçiş
+# kullanıcı onayıyla ayrı yapılır (sürüm kodu sayacı build-apk.yml'nin çalışma numarasından sürmeli).
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - flutter
+    paths:
+      - "flutter/**"
+      - "data/**"
+      - "scripts/**"
+      - ".github/workflows/flutter.yml"
+  pull_request:
+    paths:
+      - "flutter/**"
+      - ".github/workflows/flutter.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flutter-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  kontrol:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      # Kelime verisi ve sesler (flutter/assets/) data/ ve mobile/assets/audio'dan.
+      - name: Kelime verisini üret
+        run: python3 scripts/build_all.py
+
+      - name: Üretilen veri commit'lenenle aynı mı
+        run: |
+          if ! git diff --exit-code --stat -- flutter/assets/veri; then
+            echo "::error::flutter/assets/veri güncel değil. 'python3 scripts/build_all.py' çalıştırıp sonucu commit'le."
+            exit 1
+          fi
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Bağımlılıklar
+        working-directory: flutter
+        run: flutter pub get
+
+      - name: Kod denetimi
+        working-directory: flutter
+        run: flutter analyze --no-fatal-infos
+
+      - name: Testler
+        working-directory: flutter
+        run: TZ=Europe/Istanbul flutter test
+
+  android:
+    needs: kontrol
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Kelime verisini ve sesleri üret
+        run: python3 scripts/build_all.py
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      # İmzasız deneme: imza anahtarı yokken build.gradle.kts hata ayıklama anahtarını kullanır. Yalnız 64 bit arm.
+      - name: APK derle (release, deneme)
+        working-directory: flutter
+        run: flutter build apk --release --target-platform android-arm64 --build-number=$((1000 + GITHUB_RUN_NUMBER))
+
+      - name: APK hata ayıklanamaz mı, paket adı doğru mu
+        run: |
+          aapt=$(ls "$ANDROID_HOME"/build-tools/*/aapt | tail -n 1)
+          apk=flutter/build/app/outputs/flutter-apk/app-release.apk
+          "$aapt" dump badging "$apk" | grep -E "^package:|^application-label:"
+          "$aapt" dump badging "$apk" | grep -q "^package: name='io.github.ahmetayarsss.thousand'" || { echo "::error::Paket adı değişmiş"; exit 1; }
+          if "$aapt" dump badging "$apk" | grep -q "application-debuggable"; then echo "::error::APK hata ayıklanabilir"; exit 1; fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: thousand-flutter-apk-deneme
+          path: flutter/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+
+  windows:
+    needs: kontrol
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Kelime verisini ve sesleri üret
+        run: python scripts/build_all.py
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Windows derle
+        working-directory: flutter
+        run: flutter build windows --release
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: thousand-windows
+          path: flutter/build/windows/x64/runner/Release/
+          if-no-files-found: error
