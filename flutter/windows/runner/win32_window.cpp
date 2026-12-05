@@ -163,7 +163,8 @@ bool Win32Window::Create(const std::wstring& title,
 }
 
 bool Win32Window::Show() {
-  return ShowWindow(window_handle_, SW_SHOWNORMAL);
+  // Thousand: pencere her açılışta ekranı kaplar (ekranı kaplamış hâlde; görev çubuğu görünür kalır).
+  return ShowWindow(window_handle_, SW_SHOWMAXIMIZED);
 }
 
 // static
