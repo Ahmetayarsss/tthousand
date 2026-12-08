@@ -236,7 +236,8 @@ class _ArkadasEkraniState extends State<ArkadasEkrani> with WidgetsBindingObserv
         ]),
       ]),
       Pano(baslik: 'Arkadaş ekle', children: [
-        Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        // Düğme kutuyla aynı boyda: kaydırılan sayfada yükseklik sınırsız, IntrinsicHeight satırı en uzun öğeye göre sınırlar.
+        IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Expanded(
             child: TextField(
               controller: _kod,
@@ -264,7 +265,7 @@ class _ArkadasEkraniState extends State<ArkadasEkrani> with WidgetsBindingObserv
           ),
           const SizedBox(width: 8),
           Center(child: Dugme(kucuk: true, metin: 'İstek gönder', pasif: _gonderiyor, onBas: _gonder)),
-        ]),
+        ])),
         if (_ekleM.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 8),
@@ -321,9 +322,8 @@ class _ArkadasEkraniState extends State<ArkadasEkrani> with WidgetsBindingObserv
                   decoration: ayrac(i),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Row(children: [
-                      Flexible(child: Text('${f['nick']}', overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: t.ink))),
+                      Expanded(child: Text('${f['nick']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: t.ink))),
                       const SizedBox(width: 8),
-                      const Spacer(),
                       Text(once(f['last_seen']), style: TextStyle(fontSize: 11.5, color: t.muted)),
                       const SizedBox(width: 8),
                       Dugme(kucuk: true, tur: dt ? 'bos' : 'dolu', metin: dt ? 'Dürtüldü ✓' : '👉 Dürt', pasif: dt || _mesgul['d$id'] == true,

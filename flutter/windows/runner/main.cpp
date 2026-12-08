@@ -35,6 +35,12 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
 
   ::MSG msg;
   while (::GetMessage(&msg, nullptr, 0, 0)) {
+    // Thousand: F11 tam ekranla normal pencere arasında geçer (tuş Flutter'a gitmez).
+    if (msg.message == WM_KEYDOWN && msg.wParam == VK_F11) {
+      if (!(msg.lParam & (1 << 30))) window.TamEkranDegistir();
+      continue;
+    }
+    if (msg.message == WM_KEYUP && msg.wParam == VK_F11) continue;
     ::TranslateMessage(&msg);
     ::DispatchMessage(&msg);
   }

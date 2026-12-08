@@ -163,8 +163,31 @@ bool Win32Window::Create(const std::wstring& title,
 }
 
 bool Win32Window::Show() {
-  // Thousand: pencere her açılışta ekranı kaplar (ekranı kaplamış hâlde; görev çubuğu görünür kalır).
-  return ShowWindow(window_handle_, SW_SHOWMAXIMIZED);
+  // Thousand: pencere her açılışta kenarsız tam ekran açılır (F11 ile normal pencereye döner).
+  const BOOL sonuc = ShowWindow(window_handle_, SW_SHOWNORMAL);
+  TamEkran(true);
+  return sonuc;
+}
+
+void Win32Window::TamEkran(bool ac) {
+  HWND h = window_handle_;
+  if (!h) return;
+  const LONG stil = GetWindowLong(h, GWL_STYLE);
+  if (ac) {
+    MONITORINFO bilgi = {sizeof(MONITORINFO)};
+    if (!GetMonitorInfo(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), &bilgi)) return;
+    if (IsZoomed(h)) ShowWindow(h, SW_RESTORE);
+    SetWindowLong(h, GWL_STYLE, (stil & ~WS_OVERLAPPEDWINDOW) | WS_POPUP);
+    const RECT& e = bilgi.rcMonitor;
+    SetWindowPos(h, HWND_TOP, e.left, e.top, e.right - e.left, e.bottom - e.top,
+                 SWP_NOOWNERZORDER | SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+  } else {
+    SetWindowLong(h, GWL_STYLE, (stil & ~WS_POPUP) | WS_OVERLAPPEDWINDOW);
+    SetWindowPos(h, nullptr, 0, 0, 0, 0,
+                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
+    ShowWindow(h, SW_SHOWMAXIMIZED);
+  }
+  tam_ekran_ = ac;
 }
 
 // static

@@ -52,6 +52,10 @@ class Win32Window {
   // If true, closing this window will quit the application.
   void SetQuitOnClose(bool quit_on_close);
 
+  // Thousand: kenarsız tam ekran (başlık ve görev çubuğu gizli) aç/kapat; F11 ile değişir.
+  void TamEkran(bool ac);
+  void TamEkranDegistir() { TamEkran(!tam_ekran_); }
+
   // Return a RECT representing the bounds of the current client area.
   RECT GetClientArea();
 
@@ -91,6 +95,8 @@ class Win32Window {
   static void UpdateTheme(HWND const window);
 
   bool quit_on_close_ = false;
+
+  bool tam_ekran_ = false;
 
   // window handle for top level window.
   HWND window_handle_ = nullptr;
