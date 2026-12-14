@@ -1,6 +1,7 @@
 /*
  * Ayarlar: Hesap (takma ad, arkadaş kodu, kurtarma kodu, başka hesaba geç, sil), Gizlilik (kullanım kaydı izni),
- * Çalışma (listedeki kelime sayısı), Listeyi oku (döngü, Türkçesi; süren okumaya da hemen uygulanır). Başlığa 3 sn
+ * Çalışma (listedeki kelime sayısı), Listeyi oku (döngü, Türkçesi; süren okumaya da hemen uygulanır), Klavye kısayolları
+ * (yalnız bilgisayarda; kartlar ekranı, kartlar/kisayollar.dart). Başlığa 3 sn
  * içinde 7 kez dokununca geliştirici modu (tarih kaydırma, kutlama, kayıtlar, sıfırlama).
  * Bildirimler (yalnız Android): seri / tekrar hatırlatması (saatiyle), arkadaşlık istekleri, dürtmeler, telefon
  * ayarları (izin, otomatik başlatma). Telefonun ayarlarından dönünce durum yenilenir.
@@ -23,6 +24,7 @@ import '../hesap/hesap.dart';
 import '../hesap/karsilama.dart';
 import '../hesap/uygulama_hesabi.dart';
 import '../ilerleme/veri.dart' show sayi;
+import '../kartlar/kisayollar.dart';
 import '../kartlar/oturum.dart' show OTURUM_ANAHTARI;
 import '../okuma/okuma.dart' as Okuma;
 import '../tema.dart';
@@ -166,6 +168,16 @@ class _AyarlarEkraniState extends State<AyarlarEkrani> with WidgetsBindingObserv
     setState(() {});
     HESAP.hatirlatmaPlanla(true);
     duyur(ac ? 'Geliştirici modu açıldı 🛠' : 'Geliştirici modu kapandı', 1800);
+  }
+
+  // Kısayol değiştirme: pencere açılır, basılan tuş eyleme atanır (Esc vazgeçer).
+  void _tusSor(KisayolEylemi e) {
+    pencereAc((context, kapat) => _TusYakala(eylem: e, bitti: (tus) {
+          kapat();
+          kisayolAta(e.id, tus);
+          if (mounted) setState(() {});
+          duyur('${e.ad}: ${tusAdi(tus)}', 1800);
+        }, vazgec: kapat), (kapat) => kapat());
   }
 
   void _okumaAyari(String ad, String k, bool varsayilan) {
@@ -318,6 +330,21 @@ class _AyarlarEkraniState extends State<AyarlarEkrani> with WidgetsBindingObserv
                     ],
                   ),
                 ]),
+                if (kisayolVarMi)
+                  Pano(baslik: 'Klavye kısayolları', children: [
+                    not('Kartlar ekranında. Değiştirmek için tuşa tıkla, sonra yeni tuşa bas. Enter da kartı açar.'),
+                    const SizedBox(height: 8),
+                    for (final (i, e) in KISAYOL_EYLEMLERI.indexed)
+                      _Satir(ilk: i == 0, baslik: e.ad, children: [
+                        Dugme(kucuk: true, tur: 'bos', metin: tusAdi(kisayollar()[e.id]!), onBas: () => _tusSor(e)),
+                      ]),
+                    const SizedBox(height: 4),
+                    Center(child: Dugme(kucuk: true, tur: 'bos', metin: 'Varsayılana dön', onBas: () {
+                      kisayollariSifirla();
+                      setState(() {});
+                      duyur('Kısayollar varsayılana döndü', 1800);
+                    })),
+                  ]),
                 if (bd != null && bd.var_)
                   Pano(baslik: 'Bildirimler', children: [
                     for (final (i, b) in _BIL.indexed)
@@ -503,4 +530,43 @@ class _ArtiEksi extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Kısayol penceresi: basılan ilk uygun tuşu bildirir; atanamayan tuşta nedenini gösterir.
+class _TusYakala extends StatefulWidget {
+  final KisayolEylemi eylem;
+  final void Function(LogicalKeyboardKey tus) bitti;
+  final VoidCallback vazgec;
+  const _TusYakala({required this.eylem, required this.bitti, required this.vazgec});
+  @override
+  State<_TusYakala> createState() => _TusYakalaState();
+}
+
+class _TusYakalaState extends State<_TusYakala> {
+  String _uyari = '';
+
+  KeyEventResult _tus(FocusNode _, KeyEvent e) {
+    if (e is! KeyDownEvent) return KeyEventResult.ignored;
+    if (e.logicalKey == LogicalKeyboardKey.escape) return KeyEventResult.ignored;   // kökteki geri tuşu pencereyi kapatır
+    final neden = atanamazNedeni(e.logicalKey);
+    if (neden != null) { setState(() => _uyari = neden); return KeyEventResult.handled; }
+    widget.bitti(e.logicalKey);
+    return KeyEventResult.handled;
+  }
+
+  @override
+  Widget build(BuildContext context) => Focus(
+        autofocus: true,
+        onKeyEvent: _tus,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Baslik(widget.eylem.ad),
+            Metin('Yeni tuşa bas. Şu an: ${tusAdi(kisayollar()[widget.eylem.id]!)}'),
+            if (_uyari.isNotEmpty) Hata(_uyari),
+            Dugme(metin: 'Vazgeç', tur: 'bos', onBas: widget.vazgec),
+          ],
+        ),
+      );
 }

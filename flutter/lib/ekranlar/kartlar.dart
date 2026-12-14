@@ -30,6 +30,7 @@ import '../kartlar/cevirme.dart';
 import '../kartlar/cevirme_geometri.dart' show PAY;
 import '../kartlar/deste.dart';
 import '../kartlar/kart_yuzu.dart';
+import '../kartlar/kisayollar.dart';
 import '../kartlar/klavye.dart';
 import '../kartlar/oturum.dart' as O;
 import '../ses.dart';
@@ -363,7 +364,8 @@ class _KartlarEkraniState extends State<KartlarEkrani> {
     });
   }
 
-  // Bilgisayarın klavyesi: yazılı kartta harfler, ⌫, Enter; diğer kartta boşluk/Enter açar.
+  // Bilgisayarın klavyesi: yazılı kartta harfler, ⌫, Enter; diğer kartta kısayollar (kartlar/kisayollar.dart):
+  // aç (Enter da açar), Bilemedim, Bildim, kelimeyi yeniden dinle.
   KeyEventResult _tus(FocusNode _, KeyEvent e) {
     if (e is KeyUpEvent) return KeyEventResult.ignored;
     final hw = HardwareKeyboard.instance;
@@ -382,9 +384,21 @@ class _KartlarEkraniState extends State<KartlarEkrani> {
     }
     if (e is! KeyDownEvent) return KeyEventResult.ignored;
     final enter = e.logicalKey == LogicalKeyboardKey.enter || e.logicalKey == LogicalKeyboardKey.numpadEnter;
-    if (enter || e.logicalKey == LogicalKeyboardKey.space) {
+    final ey = kisayolEylemi(e.logicalKey);
+    if (enter || ey == 'ac') {
       if (yz && _yazili?.sonuc != null) { if (_acik && _side == 1) _sinavCevap(_yazili!.sonuc!.ok); return KeyEventResult.handled; }
       if (!_acik) { _acDugmesi(); return KeyEventResult.handled; }
+      return KeyEventResult.handled;
+    }
+    if (ey == 'bildim' || ey == 'bilemedim') {
+      // Yazılı kartta sonucu sistem verir; cevap düğmeleri gizliyken (uçuşta) tuş da işlemez.
+      if (_cur != null && _acik && _side == 1 && !yz && !_dugmeGizli) _cevap(ey == 'bildim');
+      return KeyEventResult.handled;
+    }
+    if (ey == 'oku') {
+      final k = _cur == null ? null : _kart(_cur);
+      if (k != null && !(yz && _side == 0 && _o!.yon[_cur] == 'tr2en')) kelimeyiOku(k.d.w);   // Türkçeden yazılacak kartta ipucu olmasın
+      return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
   }
@@ -508,6 +522,8 @@ class _KartlarEkraniState extends State<KartlarEkrani> {
         ),
     ]);
 
+    final ks = kisayolVarMi ? kisayollar() : null;
+    String ipucu(String metin, String eylem) => ks == null ? metin : '$metin  (${tusAdi(ks[eylem]!)})';
     Widget renkliDugme(String metin, Color renk, VoidCallback onBas, {bool pasif = false}) =>
         Dugme(metin: metin, tur: 'dolu', onBas: pasif ? null : onBas, pasif: pasif, yaziBoyu: 15.5, yaziRengi: Colors.white,
             dolgu: const EdgeInsets.symmetric(vertical: 16), renk: renk);
@@ -521,11 +537,11 @@ class _KartlarEkraniState extends State<KartlarEkrani> {
           child: Padding(
             padding: const EdgeInsets.only(top: 6),
             child: !_acik
-                ? Row(children: [Expanded(child: renkliDugme('Aç', t.accent, _acDugmesi))])
+                ? Row(children: [Expanded(child: renkliDugme(ipucu('Aç', 'ac'), t.accent, _acDugmesi))])
                 : Row(children: [
-                    Expanded(child: renkliDugme(sinavMi ? 'Bilemedim' : 'Tekrar', t.red, () => _cevap(false))),
+                    Expanded(child: renkliDugme(ipucu(sinavMi ? 'Bilemedim' : 'Tekrar', 'bilemedim'), t.red, () => _cevap(false))),
                     const SizedBox(width: 10),
-                    Expanded(child: renkliDugme(sinavMi ? 'Bildim' : 'Biliyorum', t.green, () => _cevap(true))),
+                    Expanded(child: renkliDugme(ipucu(sinavMi ? 'Bildim' : 'Biliyorum', 'bildim'), t.green, () => _cevap(true))),
                   ]),
           ),
         ),
