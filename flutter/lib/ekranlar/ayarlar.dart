@@ -332,7 +332,8 @@ class _AyarlarEkraniState extends State<AyarlarEkrani> with WidgetsBindingObserv
                 ]),
                 if (kisayolVarMi)
                   Pano(baslik: 'Klavye kısayolları', children: [
-                    not('Kartlar ekranında. Değiştirmek için tuşa tıkla, sonra yeni tuşa bas. Enter da kartı açar.'),
+                    not('Kartlar ekranında. Değiştirmek için tuşa tıkla, sonra yeni tuşa bas. Enter da kartı açar. '
+                        'Kartı çevir, Bildim ya da Bilemedim ile aynı tuş olabilir: kapalı kartı açar, açık kartı cevaplar.'),
                     const SizedBox(height: 8),
                     for (final (i, e) in KISAYOL_EYLEMLERI.indexed)
                       _Satir(ilk: i == 0, baslik: e.ad, children: [

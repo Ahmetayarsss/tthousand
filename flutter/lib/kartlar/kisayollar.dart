@@ -2,7 +2,8 @@
  * Kartlar ekranının klavye kısayolları (bilgisayarda): kartı aç, Bilemedim / Tekrar, Bildim / Biliyorum, kelimeyi
  * yeniden dinle. Ayarlar'dan değiştirilir; bu cihaza özeldir (yedeklenmez), anahtar: ox3000_kisayol_v1
  * ({eylem: tuş kimliği}). Enter kartı her zaman açar; Esc, ok tuşları ve F11 (geri, sayfa değiştirme, tam ekran)
- * atanamaz. Bir tuş başka eyleme atanınca iki eylem tuşlarını değiştirir.
+ * atanamaz. "Kartı çevir" Bildim ya da Bilemedim ile aynı tuşu paylaşabilir (kapalı kartı açar, açık kartı cevaplar);
+ * diğer eylemler paylaşamaz: tuş çakışan eyleme atanınca iki eylem tuşlarını değiştirir.
  */
 import 'dart:convert';
 import 'dart:io';
@@ -68,19 +69,20 @@ Map<String, LogicalKeyboardKey> kisayollar() {
   };
 }
 
-/// Tuşa basılınca hangi eylem (yoksa null).
-String? kisayolEylemi(LogicalKeyboardKey tus) {
-  for (final e in kisayollar().entries) {
-    if (e.value == tus) return e.key;
-  }
-  return null;
+/// Tuşa basılınca hangi eylemler (boş olabilir; "ac" ile bir cevap eylemi birlikte olabilir).
+Set<String> kisayolEylemleri(LogicalKeyboardKey tus) => {for (final e in kisayollar().entries) if (e.value == tus) e.key};
+
+/// İki eylem aynı tuşu paylaşabilir mi: yalnız "Kartı çevir" ile Bildim / Bilemedim.
+bool _paylasir(String a, String b) {
+  const cevap = {'bildim', 'bilemedim'};
+  return (a == 'ac' && cevap.contains(b)) || (b == 'ac' && cevap.contains(a));
 }
 
-/// Eyleme tuş ata; tuş başka eylemdeyse o eylem bu eylemin eski tuşunu alır.
+/// Eyleme tuş ata; tuş paylaşamayacağı bir eylemdeyse o eylem bu eylemin eski tuşunu alır.
 void kisayolAta(String eylem, LogicalKeyboardKey tus) {
-  final s = kisayollar(), eski = s[eylem];
+  final s = kisayollar(), eski = s[eylem]!;
   for (final e in s.entries.toList()) {
-    if (e.key != eylem && e.value == tus && eski != null) s[e.key] = eski;
+    if (e.key != eylem && e.value == tus && !_paylasir(eylem, e.key)) s[e.key] = eski;
   }
   s[eylem] = tus;
   _yaz(s);

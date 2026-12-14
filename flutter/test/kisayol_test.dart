@@ -13,35 +13,40 @@ void main() {
   setUp(() => cekirdekBagla(BellekDepo(), gruplar));
 
   test('varsayılanlar', () {
-    expect(kisayolEylemi(LogicalKeyboardKey.space), 'ac');
-    expect(kisayolEylemi(LogicalKeyboardKey.digit1), 'bilemedim');
-    expect(kisayolEylemi(LogicalKeyboardKey.digit2), 'bildim');
-    expect(kisayolEylemi(LogicalKeyboardKey.keyR), 'oku');
-    expect(kisayolEylemi(LogicalKeyboardKey.keyQ), isNull);
+    expect(kisayolEylemleri(LogicalKeyboardKey.space), {'ac'});
+    expect(kisayolEylemleri(LogicalKeyboardKey.digit1), {'bilemedim'});
+    expect(kisayolEylemleri(LogicalKeyboardKey.digit2), {'bildim'});
+    expect(kisayolEylemleri(LogicalKeyboardKey.keyR), {'oku'});
+    expect(kisayolEylemleri(LogicalKeyboardKey.keyQ), isEmpty);
     expect(tusAdi(LogicalKeyboardKey.space), 'Boşluk');
     expect(tusAdi(LogicalKeyboardKey.keyR), 'R');
   });
 
   test('atama kalıcı, eski tuş boşa çıkar', () {
     kisayolAta('bildim', LogicalKeyboardKey.keyD);
-    expect(kisayolEylemi(LogicalKeyboardKey.keyD), 'bildim');
-    expect(kisayolEylemi(LogicalKeyboardKey.digit2), isNull);
+    expect(kisayolEylemleri(LogicalKeyboardKey.keyD), {'bildim'});
+    expect(kisayolEylemleri(LogicalKeyboardKey.digit2), isEmpty);
     expect(DEPO.getItem(KISAYOL_ANAHTARI), isNotNull);
   });
 
-  test('başka eylemin tuşu atanınca takas', () {
+  test('kartı çevir cevap tuşuyla paylaşır, diğerleri takas', () {
     kisayolAta('ac', LogicalKeyboardKey.digit2);
-    expect(kisayolEylemi(LogicalKeyboardKey.digit2), 'ac');
-    expect(kisayolEylemi(LogicalKeyboardKey.space), 'bildim');
-    expect(kisayollar().values.toSet().length, KISAYOL_EYLEMLERI.length);
+    expect(kisayolEylemleri(LogicalKeyboardKey.digit2), {'ac', 'bildim'});
+    expect(kisayolEylemleri(LogicalKeyboardKey.space), isEmpty);
+    kisayolAta('bilemedim', LogicalKeyboardKey.digit2);   // Bildim ile paylaşamaz: Bildim 1'e geçer, çevir kalır
+    expect(kisayolEylemleri(LogicalKeyboardKey.digit2), {'ac', 'bilemedim'});
+    expect(kisayolEylemleri(LogicalKeyboardKey.digit1), {'bildim'});
+    kisayolAta('oku', LogicalKeyboardKey.digit2);   // dinle hiçbiriyle paylaşamaz
+    expect(kisayolEylemleri(LogicalKeyboardKey.digit2), {'oku'});
+    expect(kisayolEylemleri(LogicalKeyboardKey.keyR), {'ac', 'bilemedim'});
   });
 
   test('sıfırlama ve bozuk kayıt', () {
     kisayolAta('oku', LogicalKeyboardKey.keyL);
     kisayollariSifirla();
-    expect(kisayolEylemi(LogicalKeyboardKey.keyR), 'oku');
+    expect(kisayolEylemleri(LogicalKeyboardKey.keyR), {'oku'});
     DEPO.setItem(KISAYOL_ANAHTARI, 'bozuk{');
-    expect(kisayolEylemi(LogicalKeyboardKey.space), 'ac');
+    expect(kisayolEylemleri(LogicalKeyboardKey.space), {'ac'});
   });
 
   test('atanamayan tuşlar', () {

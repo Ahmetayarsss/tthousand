@@ -384,18 +384,20 @@ class _KartlarEkraniState extends State<KartlarEkrani> {
     }
     if (e is! KeyDownEvent) return KeyEventResult.ignored;
     final enter = e.logicalKey == LogicalKeyboardKey.enter || e.logicalKey == LogicalKeyboardKey.numpadEnter;
-    final ey = kisayolEylemi(e.logicalKey);
-    if (enter || ey == 'ac') {
+    final ey = kisayolEylemleri(e.logicalKey);
+    final cevap = ey.contains('bildim') ? true : ey.contains('bilemedim') ? false : null;
+    // "Kartı çevir" cevap tuşuyla aynı olabilir: kapalı kartı açar, açık kartta cevap verir.
+    if (enter || ey.contains('ac')) {
       if (yz && _yazili?.sonuc != null) { if (_acik && _side == 1) _sinavCevap(_yazili!.sonuc!.ok); return KeyEventResult.handled; }
       if (!_acik) { _acDugmesi(); return KeyEventResult.handled; }
-      return KeyEventResult.handled;
+      if (cevap == null) return KeyEventResult.handled;
     }
-    if (ey == 'bildim' || ey == 'bilemedim') {
+    if (cevap != null) {
       // Yazılı kartta sonucu sistem verir; cevap düğmeleri gizliyken (uçuşta) tuş da işlemez.
-      if (_cur != null && _acik && _side == 1 && !yz && !_dugmeGizli) _cevap(ey == 'bildim');
+      if (_cur != null && _acik && _side == 1 && !yz && !_dugmeGizli) _cevap(cevap);
       return KeyEventResult.handled;
     }
-    if (ey == 'oku') {
+    if (ey.contains('oku')) {
       final k = _cur == null ? null : _kart(_cur);
       if (k != null && !(yz && _side == 0 && _o!.yon[_cur] == 'tr2en')) kelimeyiOku(k.d.w);   // Türkçeden yazılacak kartta ipucu olmasın
       return KeyEventResult.handled;
@@ -522,8 +524,6 @@ class _KartlarEkraniState extends State<KartlarEkrani> {
         ),
     ]);
 
-    final ks = kisayolVarMi ? kisayollar() : null;
-    String ipucu(String metin, String eylem) => ks == null ? metin : '$metin  (${tusAdi(ks[eylem]!)})';
     Widget renkliDugme(String metin, Color renk, VoidCallback onBas, {bool pasif = false}) =>
         Dugme(metin: metin, tur: 'dolu', onBas: pasif ? null : onBas, pasif: pasif, yaziBoyu: 15.5, yaziRengi: Colors.white,
             dolgu: const EdgeInsets.symmetric(vertical: 16), renk: renk);
@@ -537,11 +537,11 @@ class _KartlarEkraniState extends State<KartlarEkrani> {
           child: Padding(
             padding: const EdgeInsets.only(top: 6),
             child: !_acik
-                ? Row(children: [Expanded(child: renkliDugme(ipucu('Aç', 'ac'), t.accent, _acDugmesi))])
+                ? Row(children: [Expanded(child: renkliDugme('Aç', t.accent, _acDugmesi))])
                 : Row(children: [
-                    Expanded(child: renkliDugme(ipucu(sinavMi ? 'Bilemedim' : 'Tekrar', 'bilemedim'), t.red, () => _cevap(false))),
+                    Expanded(child: renkliDugme(sinavMi ? 'Bilemedim' : 'Tekrar', t.red, () => _cevap(false))),
                     const SizedBox(width: 10),
-                    Expanded(child: renkliDugme(ipucu(sinavMi ? 'Bildim' : 'Biliyorum', 'bildim'), t.green, () => _cevap(true))),
+                    Expanded(child: renkliDugme(sinavMi ? 'Bildim' : 'Biliyorum', t.green, () => _cevap(true))),
                   ]),
           ),
         ),
