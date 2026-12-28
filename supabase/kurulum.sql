@@ -148,7 +148,7 @@ begin
   select * into old from profiles where recovery_hash = _hash(p_recovery);
   if not found then return json_build_object('ok', false); end if;
   if old.id = uid then return json_build_object('ok', true, 'nick', old.nick, 'code', old.code); end if;
-  delete from cihazlar c where c.uid = claim_account.uid;   -- ek cihazdıysa artık hesabın sahibi olacak
+  delete from cihazlar c where c.uid = auth.uid();   -- ek cihazdıysa artık hesabın sahibi olacak
   delete from profiles where id = uid;
   update profiles set id = uid, last_seen = now(), bildirim_hash = null where id = old.id;
   return json_build_object('ok', true, 'nick', old.nick, 'code', old.code);
@@ -164,11 +164,11 @@ begin
   if uid is null then raise exception 'giris_yok'; end if;
   select * into old from profiles where recovery_hash = _hash(p_recovery);
   if not found then return json_build_object('ok', false); end if;
-  if old.id = uid or exists (select 1 from cihazlar c where c.uid = cihaz_bagla.uid and c.profil = old.id) then
+  if old.id = uid or exists (select 1 from cihazlar c where c.uid = auth.uid() and c.profil = old.id) then
     return json_build_object('ok', true, 'nick', old.nick, 'code', old.code); end if;
   if (select count(*) from cihazlar c where c.profil = old.id) >= 5 then
     return json_build_object('ok', false, 'msg', 'cok_cihaz'); end if;
-  delete from cihazlar c where c.uid = cihaz_bagla.uid;
+  delete from cihazlar c where c.uid = auth.uid();
   delete from profiles where id = uid;
   insert into cihazlar (uid, profil) values (uid, old.id);
   update profiles set last_seen = now() where id = old.id;
