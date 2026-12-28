@@ -12,7 +12,7 @@ import 'package:flutter/services.dart';
 
 import '../cekirdek/cekirdek.dart';
 
-const KISAYOL_ANAHTARI = 'ox3000_kisayol_v1';
+const KISAYOL_ANAHTARI = 'ox3000_kisayol_v1', YAZARAK_ANAHTARI = 'ox3000_yazarak_v1';
 
 class KisayolEylemi {
   final String id, ad;
@@ -29,6 +29,11 @@ const KISAYOL_EYLEMLERI = [
 
 /// Kısayollar yalnız bilgisayarda gösterilir (telefonda klavye yok).
 bool get kisayolVarMi => Platform.isWindows || Platform.isLinux || Platform.isMacOS;
+
+/// Bilgisayarda bütün kartlar yazarak onaylanır (varsayılan açık; Ayarlar'dan kapatılır, bu cihaza özel).
+/// Telefonda hep kapalı: orada sınavın %10'u yazılıdır.
+bool yazarakMi() => kisayolVarMi && DEPO.getItem(YAZARAK_ANAHTARI) != '0';
+void yazarakAyarla(bool acik) { try { DEPO.setItem(YAZARAK_ANAHTARI, acik ? '1' : '0'); } catch (_) {} }
 
 final _atanamaz = {
   LogicalKeyboardKey.escape, LogicalKeyboardKey.f11, LogicalKeyboardKey.enter, LogicalKeyboardKey.numpadEnter,

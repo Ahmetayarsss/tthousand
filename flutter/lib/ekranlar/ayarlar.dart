@@ -343,10 +343,21 @@ class _AyarlarEkraniState extends State<AyarlarEkrani> with WidgetsBindingObserv
                 ]),
                 if (kisayolVarMi)
                   Pano(baslik: 'Klavye kısayolları', children: [
-                    not('Kartlar ekranında. Değiştirmek için tuşa tıkla, sonra yeni tuşa bas. Enter da kartı açar. '
-                        'Kartı çevir, Bildim ya da Bilemedim ile aynı tuş olabilir: kapalı kartı açar, açık kartı cevaplar.'),
+                    _Satir(ilk: true, baslik: 'Yazarak onayla',
+                        alt: 'Test ve Sınav\'da her kelimenin İngilizcesini yazarsın. Enter kontrol eder, yeniden Enter sıradakine geçer. Yalnız bu bilgisayarda.',
+                        children: [
+                          _Anahtar(acik: yazarakMi(), etiket: 'Yazarak onayla', onBas: () {
+                            yazarakAyarla(!yazarakMi());
+                            setState(() {});
+                            duyur('Yazarak onayla ${yazarakMi() ? 'açık' : 'kapalı'}', 1800);
+                          }),
+                        ]),
+                    not(yazarakMi()
+                        ? 'Tab: Test ile Sınav arasında geçer. Kart açıkken aşağıdaki tuş kelimeyi yeniden okur.'
+                        : 'Kartlar ekranında. Değiştirmek için tuşa tıkla, sonra yeni tuşa bas. Enter da kartı açar. '
+                            'Kartı çevir, Bildim ya da Bilemedim ile aynı tuş olabilir: kapalı kartı açar, açık kartı cevaplar.'),
                     const SizedBox(height: 8),
-                    for (final (i, e) in KISAYOL_EYLEMLERI.indexed)
+                    for (final (i, e) in KISAYOL_EYLEMLERI.where((e) => !yazarakMi() || e.id == 'oku').indexed)
                       _Satir(ilk: i == 0, baslik: e.ad, children: [
                         Dugme(kucuk: true, tur: 'bos', metin: tusAdi(kisayollar()[e.id]!), onBas: () => _tusSor(e)),
                       ]),

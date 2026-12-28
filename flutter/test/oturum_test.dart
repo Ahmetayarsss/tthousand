@@ -219,4 +219,19 @@ void main() {
     expect(O.baskaKarsilik(dz, 'futbol', 'football', 'soccer'), 'soccer');
     expect(O.baskaKarsilik(dz, 'rota', 'course', ''), isNull);
   });
+
+  test('yazarak onayla (bilgisayar): Test ve Sınavda bütün kartlar yazılı, hep Türkçeden İngilizceye', () {
+    final S = Srs(KotaliDepo())..setCatalog(Srs.catalogFromGroups(gruplariOku()));
+    for (final o in [O.testKur(S, (_) => 1, hepsiYazili: true), O.sinavKur(S, (_) => 1, hepsiYazili: true)]) {
+      final kartlar = o.mod == 'test' ? [o.cur!, ...o.kuyruk] : o.liste;
+      expect(kartlar, isNotEmpty);
+      for (final k in kartlar) {
+        expect(O.yaziliMi(o, k), true);
+        expect(O.yonu(S, o, k), 'tr2en');
+      }
+      expect(O.yaziliMi(o, null), false);
+    }
+    final t = O.testKur(S, (_) => 1);
+    expect(O.yaziliMi(t, t.cur), false, reason: 'telefonda Test yazısız kalır');
+  });
 }

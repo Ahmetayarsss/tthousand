@@ -82,26 +82,30 @@ class Oturum {
   List<String> liste = [];
   int tekrar = 0, i = 0;
   Set<String> yazili = {};
+  /// Bilgisayarda "yazarak onayla": Test'te de Sınav'da da bütün kartlar yazılı ve hep Türkçeden İngilizceye.
+  bool hepsiYazili = false;
   SinavSayilari ot = SinavSayilari();
   int Function(String)? anlamSay;
   Oturum(this.mod);
 }
 
-Oturum testKur(Srs srs, int Function(String) anlamSay) {
+Oturum testKur(Srs srs, int Function(String) anlamSay, {bool hepsiYazili = false}) {
   final sira = dagit(srs, srs.shuffle(srs.newList(srs.listSize())).map((k) => _kartlar(srs, k, anlamSay, true)).toList());
   return Oturum('test')
+    ..hepsiYazili = hepsiYazili
     ..cur = sira.isNotEmpty ? sira[0] : null
     ..kuyruk = sira.skip(1).toList()
     ..toplam = sira.length
     ..kelime = kelimeSayisi(sira);
 }
 
-Oturum sinavKur(Srs srs, int Function(String) anlamSay) {
+Oturum sinavKur(Srs srs, int Function(String) anlamSay, {bool hepsiYazili = false}) {
   final q = srs.examQueue();
   List<String> ac(List<String> ks) => dagit(srs, ks.map((k) => _kartlar(srs, k, anlamSay, false)).toList());
   final tekrar = ac(q.reviews), liste = tekrar + ac(q.news);
-  final nYazili = liste.isNotEmpty ? (liste.length / 10).ceil() : 0;
+  final nYazili = hepsiYazili ? liste.length : liste.isNotEmpty ? (liste.length / 10).ceil() : 0;
   return Oturum('sinav')
+    ..hepsiYazili = hepsiYazili
     ..liste = liste
     ..tekrar = tekrar.length
     ..i = 0
@@ -115,7 +119,7 @@ String _rastgeleYon(Srs srs) => srs.rnd.nextDouble() < 0.5 ? 'tr2en' : 'en2tr';
 /// Kartın yönü: kart desteye ilk girdiğinde belirlenir, oturum boyunca değişmez. Anlam kartı hep tr2en.
 String yonu(Srs srs, Oturum o, String id) {
   return o.yon.putIfAbsent(id, () {
-    if (kartCoz(id).i != null) return 'tr2en';
+    if (o.hepsiYazili || kartCoz(id).i != null) return 'tr2en';
     return (o.mod == 'sinav' ? srs.dirOf(id) : null) ?? _rastgeleYon(srs);
   });
 }
@@ -127,7 +131,7 @@ String? bak(Oturum o, int d) {
   return j < o.liste.length ? o.liste[j] : null;
 }
 
-bool yaziliMi(Oturum o, String? k) => o.mod == 'sinav' && k != null && o.yazili.contains(k);
+bool yaziliMi(Oturum o, String? k) => k != null && (o.hepsiYazili || (o.mod == 'sinav' && o.yazili.contains(k)));
 
 void testCevap(Oturum o, bool bildi) {
   if (!bildi && o.cur != null) o.kuyruk.add(o.cur!);

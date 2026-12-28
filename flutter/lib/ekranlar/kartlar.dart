@@ -5,6 +5,9 @@
  *     (kartlar/cevirme.dart), kelime okunur.
  *   - Sınavda kuyruğun %10'u yazılı (altın kart): uygulama içi klavyeyle (masaüstünde bilgisayarın klavyesiyle de)
  *     yazılır, sistem denetler.
+ *   - Bilgisayarda (Ayarlar → "Yazarak onayla", varsayılan açık) Test'te de Sınav'da da bütün kartlar yazılıdır:
+ *     Türkçesi görünür, İngilizcesi klavyeyle yazılır; Enter denetler, Enter sıradakine geçer. Ekran klavyesi yok.
+ *     Tab Test/Sınav arasında geçer, sonuç ekranında Enter yeniden başlatır, çıkış onayında Enter çıkar, Esc vazgeçer.
  *   - Sınav sürerken çıkışta onay (Test'e geçiş, Bitir, başka sayfa, geri tuşu). Cevaplar anında kaydedilir.
  *   - Çok anlamlı kelime: her anlam ayrı kart (kimlik "anahtar#anlamNo"); kartta yalnız o anlam görünür. Yazılı kartta
  *     aynı Türkçe karşılığın başka kelimesi yazılırsa yanlış sayılmaz, yeniden sorulur.
@@ -93,6 +96,7 @@ class _KartlarEkraniState extends State<KartlarEkrani> {
   bool _toastGor = false;
   Timer? _toastZaman;
   bool _ayrilmaAcik = false;
+  VoidCallback? _onayCik;   // açık çıkış onayında Enter'ın yapacağı
   double _panelBoy = 0;
 
   final _kokA = GlobalKey(), _desteA = GlobalKey(), _onYakA = GlobalKey(), _arkaYakA = GlobalKey();
@@ -191,11 +195,11 @@ class _KartlarEkraniState extends State<KartlarEkrani> {
     _nesil++; _donuk = null; _yeniMi.clear(); _dugmeGizli = false;
     _cevirA.currentState?.iptal();   // süren çevirme yeni karta işlemesin
     if (_mod == 'test') {
-      _o = O.testKur(SRS, _anlamSay);
+      _o = O.testKur(SRS, _anlamSay, hepsiYazili: yazarakMi());
       if (_o!.toplam == 0) { _sonuc = O.testSonu(_o!); _ciz(); return; }
       OXLOG.add('test_bas', {'n': _o!.toplam});
     } else {
-      _o = O.sinavKur(SRS, _anlamSay);
+      _o = O.sinavKur(SRS, _anlamSay, hepsiYazili: yazarakMi());
       OXLOG.add('sinav_bas', {'rev': _o!.tekrar, 'nw': _o!.liste.length - _o!.tekrar, 'yz': _o!.yazili.length});
       if (_o!.cur == null) { if (ilk) { WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) _sinavBitti(); }); } else { _sinavBitti(); } return; }
       if (_o!.tekrar == 0) {
@@ -305,9 +309,11 @@ class _KartlarEkraniState extends State<KartlarEkrani> {
   final _r = math.Random();
   void _testCevap(bool bildi) {
     if (_busy) return;
+    final yz = _yaziliMi();
     _dondur();
-    OXLOG.add('test', {..._kayitK(_cur!), 'ok': bildi ? 1 : 0});
+    OXLOG.add('test', {..._kayitK(_cur!), 'ok': bildi ? 1 : 0, if (yz) 'yz': 1});
     O.testCevap(_o!, bildi);
+    _yazili = null; _dugmeGizli = yz;
     _ilerle(bildi ? (_r.nextBool() ? 'left' : 'right') : 'sink');   // Bilemedim → destenin altına
   }
 
@@ -328,6 +334,8 @@ class _KartlarEkraniState extends State<KartlarEkrani> {
   }
 
   void _cevap(bool b) => _mod == 'test' ? _testCevap(b) : _sinavCevap(b);
+  /// Yazılı kartın sonucu göründükten sonra sıradakine geç.
+  void _yaziliDevam() { final s = _yazili?.sonuc; if (s != null && _acik && _side == 1) _cevap(s.ok); }
 
   // ---- yazılı kart ----
   bool _yaziliCanli() => !_busy && _cur != null && _yaziliMi() && _side == 0 && _yazili != null && _yazili!.sonuc == null;
@@ -372,10 +380,25 @@ class _KartlarEkraniState extends State<KartlarEkrani> {
     if (e is KeyDownEvent) calismaDokun();
     final hw = HardwareKeyboard.instance;
     if (hw.isControlPressed || hw.isMetaPressed || hw.isAltPressed) return KeyEventResult.ignored;
-    if (_sonuc != null || pencereAcikMi()) return KeyEventResult.ignored;
+    final girdi = e.logicalKey == LogicalKeyboardKey.enter || e.logicalKey == LogicalKeyboardKey.numpadEnter;
+    if (pencereAcikMi()) {
+      if (e is KeyDownEvent && girdi && _ayrilmaAcik && _onayCik != null) { _onayCik!(); return KeyEventResult.handled; }
+      return KeyEventResult.ignored;
+    }
+    if (e.logicalKey == LogicalKeyboardKey.tab && !hw.isShiftPressed) {
+      if (e is KeyDownEvent) _modSec(_mod == 'test' ? 'sinav' : 'test');
+      return KeyEventResult.handled;
+    }
+    if (_sonuc != null) {
+      if (e is KeyDownEvent && girdi) { _baslat(); return KeyEventResult.handled; }
+      return KeyEventResult.ignored;
+    }
     final yz = _cur != null && _yaziliMi();
     if (yz && _yazili?.sonuc == null) {
-      if (e.logicalKey == LogicalKeyboardKey.enter || e.logicalKey == LogicalKeyboardKey.numpadEnter) { if (e is KeyDownEvent) _kontrol(); return KeyEventResult.handled; }
+      if (girdi) { if (e is KeyDownEvent) _kontrol(); return KeyEventResult.handled; }
+      // Yazarken sağ/sol ok yanlışlıkla sayfa değiştirmesin (kutu boşken değiştirir).
+      if ((e.logicalKey == LogicalKeyboardKey.arrowLeft || e.logicalKey == LogicalKeyboardKey.arrowRight) &&
+          (_yazili?.degerler[0].isNotEmpty ?? false)) { return KeyEventResult.handled; }
       if (e.logicalKey == LogicalKeyboardKey.backspace) { _sil(); return KeyEventResult.handled; }
       final ch = e.character;
       if (ch != null && ch.length == 1 && RegExp(r'[\p{L} ]', unicode: true).hasMatch(ch)) {
@@ -385,12 +408,11 @@ class _KartlarEkraniState extends State<KartlarEkrani> {
       return KeyEventResult.ignored;
     }
     if (e is! KeyDownEvent) return KeyEventResult.ignored;
-    final enter = e.logicalKey == LogicalKeyboardKey.enter || e.logicalKey == LogicalKeyboardKey.numpadEnter;
     final ey = kisayolEylemleri(e.logicalKey);
     final cevap = ey.contains('bildim') ? true : ey.contains('bilemedim') ? false : null;
     // "Kartı çevir" cevap tuşuyla aynı olabilir: kapalı kartı açar, açık kartta cevap verir.
-    if (enter || ey.contains('ac')) {
-      if (yz && _yazili?.sonuc != null) { if (_acik && _side == 1) _sinavCevap(_yazili!.sonuc!.ok); return KeyEventResult.handled; }
+    if (yz && _yazili?.sonuc != null && (girdi || ey.contains('ac') || cevap != null)) { _yaziliDevam(); return KeyEventResult.handled; }
+    if (girdi || ey.contains('ac')) {
       if (!_acik) { _acDugmesi(); return KeyEventResult.handled; }
       if (cevap == null) return KeyEventResult.handled;
     }
@@ -429,7 +451,9 @@ class _KartlarEkraniState extends State<KartlarEkrani> {
     _ayrilmaAcik = true;
     pencereAc((context, kapat) {
       final t = temaOf(context);
-      void kapa() { _ayrilmaAcik = false; kapat(); }
+      void kapa() { _ayrilmaAcik = false; _onayCik = null; kapat(); }
+      void cik() { kapa(); OXLOG.add('sinav_cik', {'n': _o?.i ?? 0}); gec(); }
+      _onayCik = cik;
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
         Text('Emin misin?', textAlign: TextAlign.center, style: TextStyle(fontSize: 21, fontWeight: FontWeight.w900, color: t.ink)),
         const SizedBox(height: 8),
@@ -439,14 +463,10 @@ class _KartlarEkraniState extends State<KartlarEkrani> {
         Row(children: [
           Expanded(child: Dugme(metin: 'Sınava devam et', yaziBoyu: 15, onBas: kapa)),
           const SizedBox(width: 10),
-          Expanded(child: Dugme(metin: eylem, yaziBoyu: 15, tur: 'bos', yaziRengi: t.redKoyu, onBas: () {
-            kapa();
-            OXLOG.add('sinav_cik', {'n': _o?.i ?? 0});
-            gec();
-          })),
+          Expanded(child: Dugme(metin: eylem, yaziBoyu: 15, tur: 'bos', yaziRengi: t.redKoyu, onBas: cik)),
         ]),
       ]);
-    }, (kapat) { _ayrilmaAcik = false; kapat(); });
+    }, (kapat) { _ayrilmaAcik = false; _onayCik = null; kapat(); });
   }
 
   void _modSec(String m) {
@@ -467,7 +487,7 @@ class _KartlarEkraniState extends State<KartlarEkrani> {
     final c = _kart(id)!;
     return KartYuzu(
       d: c.d, yuz: yuz, yon: _o!.yon[id] ?? 'en2tr', seviye: c.e.g.level, golge: golge,
-      etiket: _mod == 'sinav' ? (_yeni(c.k) ? 'Yeni' : 'Tekrar') : null, yazili: O.yaziliMi(_o!, id),
+      etiket: _mod == 'sinav' ? (_yeni(c.k) ? 'Yeni' : 'Tekrar') : null, yazili: !_o!.hepsiYazili && O.yaziliMi(_o!, id),   // altın görünüm karışık sınavda ayırt etmek için
     );
   }
 
@@ -627,13 +647,18 @@ class _KartlarEkraniState extends State<KartlarEkrani> {
                     constraints: const BoxConstraints(maxWidth: 600),
                     child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                       Kutu(deger: Y.degerler[0], ipucu: Y.ipucu, isaret: Y.sonuc?.isaret[0]),
-                      if (Y.sonuc == null)
+                      if (Y.sonuc == null && o!.hepsiYazili)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 3),
+                          child: renkliDugme(Y.degerler[0].trim().isNotEmpty ? 'Kontrol et' : 'Bilmiyorum', t.accent, _kontrol),
+                        )
+                      else if (Y.sonuc == null)
                         Klavye(onHarf: _harf, onSil: _sil, onKontrol: _kontrol, kontrolMetni: Y.degerler[0].trim().isNotEmpty ? 'Kontrol et' : 'Bilmiyorum')
                       else
                         Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 3),
                           child: renkliDugme('${Y.sonuc!.ok ? 'Doğru ✓' : 'Yanlış ✗'}${_acik ? ' · Devam' : ''}', Y.sonuc!.ok ? t.green : t.red,
-                              () { if (_acik && _side == 1) _sinavCevap(Y.sonuc!.ok); }, pasif: !_acik),
+                              _yaziliDevam, pasif: !_acik),
                         ),
                     ]),
                   ),
@@ -645,7 +670,7 @@ class _KartlarEkraniState extends State<KartlarEkrani> {
 
     return Kaydir(
       ad: 'kartlar',
-      kapali: yz,
+      kapali: yz && !o!.hepsiYazili,
       child: Focus(
         focusNode: _odak,
         autofocus: true,
