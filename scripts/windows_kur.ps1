@@ -1,4 +1,4 @@
-# Thousand'ın Windows sürümünü derleme klasöründen kalıcı yerine kurar (kullanıcıya özel, yönetici gerekmez):
+﻿# Thousand'ın Windows sürümünü derleme klasöründen kalıcı yerine kurar (kullanıcıya özel, yönetici gerekmez):
 #   %LOCALAPPDATA%\Programs\Thousand\thousand.exe
 # Masaüstü kısayolunu oraya çevirir ve "Thousand Esitleme" zamanlanmış görevini kurar: oturum açıkken 30 dakikada bir
 # "thousand.exe --arka" çalışır (penceresiz; hesabı eşitler, yüzde yüz köprüsünü yazar, kapanır. Uygulama açıksa
@@ -19,6 +19,16 @@ $kisayol = 'C:\Ortak\Masaustu\Thousand.lnk'
 if (-not (Test-Path (Split-Path $kisayol))) { $kisayol = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Thousand.lnk' }
 $s = (New-Object -ComObject WScript.Shell).CreateShortcut($kisayol)
 $s.TargetPath = $exe; $s.WorkingDirectory = $hedef; $s.IconLocation = "$exe,0"; $s.Arguments = ''; $s.Save()
+
+# Görev çubuğuna / Başlat'a sabitlenmiş kısayol derleme klasörünü gösteriyorsa kurulu sürüme çevir (derleme
+# klasöründen açılan uygulama deneme modundadır: süre saymaz, köprüye yazmaz).
+$kabuk = New-Object -ComObject WScript.Shell
+Get-ChildItem "$env:APPDATA\Microsoft\Internet Explorer\Quick Launch\User Pinned", "$env:APPDATA\Microsoft\Windows\Start Menu" -Recurse -Filter *.lnk -ErrorAction SilentlyContinue | ForEach-Object {
+  $l = $kabuk.CreateShortcut($_.FullName)
+  if ($l.TargetPath -like '*\flutter\build\windows\*\thousand.exe') {
+    $l.TargetPath = $exe; $l.WorkingDirectory = $hedef; $l.IconLocation = "$exe,0"; $l.Save(); "Kisayol duzeltildi: $($_.FullName)"
+  }
+}
 
 $eylem = New-ScheduledTaskAction -Execute $exe -Argument '--arka' -WorkingDirectory $hedef
 $tetik = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(2) -RepetitionInterval (New-TimeSpan -Minutes 30)

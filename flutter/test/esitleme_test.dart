@@ -6,12 +6,14 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:thousand/cekirdek/cekirdek.dart';
+import 'package:thousand/cekirdek/deneme.dart';
 import 'package:thousand/cekirdek/depo.dart';
 import 'package:thousand/cekirdek/log.dart';
 import 'package:thousand/cekirdek/srs.dart';
 import 'package:thousand/hesap/birlestir.dart';
 import 'package:thousand/hesap/hesap.dart' as H;
 import 'package:thousand/kopru/kopru.dart';
+import 'package:thousand/kopru/sure.dart';
 
 import 'yardimci.dart';
 
@@ -172,6 +174,22 @@ void main() {
       expect(pc.j(SRSK).keys, [kat[2].k]);
     });
 
+    test('gün silme: süre her cihazdan gider, geri gelmez; cevaplı gün silinmez, başka veri kalır', () async {
+      final b = Bulut()..bagli.addAll(['pc', 'tel']);
+      final pc = Cihaz(b, 'pc'), tel = Cihaz(b, 'tel');
+      pc.srs.setCatalog(kat); tel.srs.setCatalog(kat);
+      pc.ls[GUNK] = jsonEncode({'100': {'n': 0, 'ok': 0, 'nw': 0, 'sm': 15000, 'dm': 82000, 'b0': 5}, '101': {'n': 3, 'ok': 3, 'nw': 0, 'sm': 9000}});
+      await pc.A.esitle(true);
+      await tel.A.esitle(true);
+      expect(tel.j(GUNK).keys, ['100', '101']);
+      expect(await pc.A.gunSil(100), true);
+      expect(await pc.A.gunSil(101), false, reason: 'kart cevabı var');
+      await tel.A.esitle(true);
+      await pc.A.esitle(true);
+      for (final c in [pc, tel]) { expect(c.j(GUNK).keys, ['101']); }
+      expect((b.yedek['keys'][GUNK] as Map).keys, ['101']);
+    });
+
     test('eski sürümün damgasız yedeği sıfırlanmış cihazı geri doldurmaz', () async {
       final b = Bulut()..bagli.add('pc');
       final pc = Cihaz(b, 'pc');
@@ -194,11 +212,16 @@ void main() {
       final e = srs.daily()['${srs.today()}'] as Map;
       expect(e['sm'], 25000);
       expect(e['dm'], 10000);
-      expect(e['b0'], DateTime(2026, 12, 29, 20).millisecondsSinceEpoch);
+      expect(e['b0'], DateTime(2026, 12, 29, 20, 5, 25).millisecondsSinceEpoch, reason: 'kısa göz atmadan sonra asıl çalışma');
+      t += 50000; srs.sureDokun('sm');   // toplam 1 dk'yı geçti
+      t += 60 * 60000; srs.sureDokun('sm');
+      expect((srs.daily()['${srs.today()}'] as Map)['b0'], DateTime(2026, 12, 29, 20, 5, 25).millisecondsSinceEpoch, reason: 'çalışma başladıktan sonra ara başlangıcı değiştirmez');
     });
   });
 
   group('köprü', () {
+    setUp(() => DENEME = false);
+    tearDown(() => DENEME = true);
     test('gün kaydı ve yapıldı kuralı', () {
       final e = {'n': 380, 'ok': 342, 'nw': 100, 'k': 410, 'sm': 50 * 60000, 'dm': 8 * 60000, 'b0': DateTime(2026, 12, 29, 20, 15).millisecondsSinceEpoch};
       final g = kopruGunu('2026-12-29', e, toplam: 100, olgun: 0, geciken: 0, plan: const GunPlani(60, 100))!;
@@ -222,6 +245,26 @@ void main() {
       expect((eski['metrics'] as Map).containsKey('sure'), false);
       expect(kopruGunu('2026-10-16', {'n': 1, 'ok': 1, 'nw': 0}, toplam: 240)!['status'], 'partial');
       expect(kopruGunu('2026-10-16', {'n': 0, 'ok': 0, 'nw': 0, 'dm': 20000}, toplam: 240), isNull, reason: 'kayda değer çalışma yok');
+    });
+
+    test('deneme modu: süre sayılmaz, köprüye yazılmaz', () {
+      final tmp = Directory.systemTemp.createTempSync('kopru_deneme');
+      addTearDown(() => tmp.deleteSync(recursive: true));
+      cekirdekBagla(BellekDepo(), gruplariOku());
+      SRS.answer(GRUPLAR[0].items[0].k, true, 'en2tr');
+      DENEME = true;   // testlerde varsayılan da budur
+      calismaDokun('sm');
+      expect((SRS.daily()['${SRS.today()}'] as Map).containsKey('b0'), false);
+      expect(kopruYaz(kok: tmp.path, heryerde: true), -1);
+      expect(tmp.listSync(), isEmpty);
+      bool mi(List<String> a, String exe, [List<String> o = const [], bool y = true]) => denemeMi(a, yayin: y, exe: exe, ortam: o);
+      const kurulu = r'C:\Users\x\AppData\Local\Programs\Thousand\thousand.exe';
+      expect(mi([], kurulu, ['PATH']), false, reason: 'kullanıcının açtığı');
+      expect(mi(['--arka'], kurulu), false, reason: 'zamanlanmış görev');
+      expect(mi(['--deneme'], kurulu), true);
+      expect(mi([], kurulu, ['CLAUDE_CODE_SESSION_ID']), true);
+      expect(mi([], r'C:\p\flutter\build\windows\x64\runner\Release\thousand.exe'), true);
+      expect(mi([], kurulu, [], false), true, reason: 'hata ayıklama derlemesi');
     });
 
     test('program okunur: aynı günün çalışmaları toplanır', () {

@@ -525,7 +525,9 @@ class Srs {
     final dl = _harita(DAYK), g = '${today()}';
     final e = dl[g] is Map<String, dynamic> ? dl[g] as Map<String, dynamic> : <String, dynamic>{'n': 0, 'ok': 0, 'nw': 0};
     dl[g] = e;
-    if (sayiOf(e['b0']) == 0) e['b0'] = t;
+    // İlk çalışma anı. Önceden yalnız kısa bir göz atma olduysa (1 dk'dan az, kart yok) asıl çalışmadan başlar.
+    final gozAtma = sayiOf(e['n']) == 0 && sayiOf(e['k']) == 0 && sayiOf(e['sm']) + sayiOf(e['dm']) < 60000;
+    if (sayiOf(e['b0']) == 0 || (gozAtma && (fark <= 0 || fark > SURE_BOSLUK))) e['b0'] = t;
     if (fark > 0 && fark <= SURE_BOSLUK) e[alan] = sayiOf(e[alan]) + fark;
     setJ(DAYK, dl);
   }

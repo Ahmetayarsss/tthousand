@@ -18,6 +18,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart' as sq;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart' as ffi;
 
+import 'deneme.dart';
 import 'depo.dart';
 
 class SqliteDepo implements Depo {
@@ -32,7 +33,7 @@ class SqliteDepo implements Depo {
 
   static Future<String> dosyaYolu() async {
     final kok = await getApplicationSupportDirectory();   // Android: context.getFilesDir() (expo-sqlite ile aynı kök)
-    return p.join(kok.path, 'SQLite', 'ExpoSQLiteStorage');
+    return p.join(kok.path, DENEME ? 'SQLite-deneme' : 'SQLite', 'ExpoSQLiteStorage');
   }
 
   static Future<SqliteDepo> ac() async {

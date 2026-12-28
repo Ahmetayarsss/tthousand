@@ -7,7 +7,8 @@
  * Arka plana geçerken depo ve kayıtlar hemen yazılır, hesap işleri (özet, eşitleme, hatırlatmalar) yapılır.
  * Windows'ta "--arka" ile pencere açmadan çalışır (windows/runner/main.cpp): hesabı eşitler (telefondaki çalışma
  * gelsin), yüzde yüz köprüsünü yazar (kopru/kopru.dart) ve kapanır; Görev Zamanlayıcı çağırır. "--arka --sifirla"
- * ilerlemeyi sıfırlar.
+ * ilerlemeyi sıfırlar, "--arka --gun-sil=YYYY-AA-GG" kart cevabı olmayan bir günün süresini her cihazdan siler.
+ * Geliştirirken/denerken açılan uygulama deneme modundadır (cekirdek/deneme.dart): ayrı depo, süre ve köprü yok.
  */
 import 'dart:async';
 import 'dart:io';
@@ -18,7 +19,9 @@ import 'package:material_ui/material_ui.dart';
 import 'bilesenler/duyuru.dart';
 import 'bilesenler/pencere.dart';
 import 'cekirdek/cekirdek.dart';
+import 'cekirdek/deneme.dart';
 import 'cekirdek/sqlite_depo.dart';
+import 'cekirdek/srs.dart' show gunMs;
 import 'ekranlar/analiz.dart';
 import 'ekranlar/arkadas.dart';
 import 'ekranlar/ayarlar.dart';
@@ -38,6 +41,7 @@ final ValueNotifier<bool> _kayitHatasi = ValueNotifier(false);
 
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
+  denemeBelirle(args);
   if (args.contains('--arka')) { await _arkaPlan(args); return; }
   Object? hata;
   try {
@@ -67,6 +71,9 @@ Future<void> _arkaPlan(List<String> args) async {
     await hesapKur(arka: true);
     if (args.contains('--sifirla')) {
       await HESAP.ilerlemeyiSifirla().timeout(const Duration(seconds: 60));
+    } else if (args.any((a) => a.startsWith('--gun-sil='))) {
+      final d = DateTime.parse(args.firstWhere((a) => a.startsWith('--gun-sil=')).substring(10));
+      await HESAP.gunSil(DateTime.utc(d.year, d.month, d.day).millisecondsSinceEpoch ~/ gunMs).timeout(const Duration(seconds: 60));
     } else {
       await HESAP.esitle(true).timeout(const Duration(seconds: 60));
     }
@@ -121,6 +128,7 @@ class Uygulama extends StatelessWidget {
         title: 'Thousand',
         debugShowCheckedModeBanner: false,
         shortcuts: _kisayollar,
+        builder: (context, c) => DENEME ? Banner(message: 'DENEME', location: BannerLocation.topEnd, child: c) : c!,
         theme: ThemeData(colorSchemeSeed: acikTema.accent, brightness: Brightness.light),
         darkTheme: ThemeData(colorSchemeSeed: koyuTema.accent, brightness: Brightness.dark),
         localizationsDelegates: GlobalMaterialLocalizations.delegates,

@@ -11,8 +11,13 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   // yapmaz; uygulama açılırken arka plan çalışması sürüyorsa bitmesi beklenir; ikinci kez açılırsa açık pencere öne
   // gelir. (İki örnek aynı depoyu aynı anda yazmasın.)
   const bool arka = ::wcsstr(command_line, L"--arka") != nullptr;
-  ::CreateMutexW(nullptr, FALSE, L"Local\\ThousandTekOrnek");
-  if (::GetLastError() == ERROR_ALREADY_EXISTS) {
+  // Deneme (geliştirme) örneği ayrı depo kullanır (lib/cekirdek/deneme.dart); kullanıcının örneğini beklemez/engellemez.
+  wchar_t yol[MAX_PATH] = L"";
+  ::GetModuleFileNameW(nullptr, yol, MAX_PATH);
+  const bool deneme = ::wcsstr(command_line, L"--deneme") || ::wcsstr(yol, L"\\build\\windows\\") ||
+                      ::GetEnvironmentVariableW(L"CLAUDE_CODE_SESSION_ID", nullptr, 0) > 0;
+  ::CreateMutexW(nullptr, FALSE, deneme ? L"Local\\ThousandDeneme" : L"Local\\ThousandTekOrnek");
+  if (!deneme && ::GetLastError() == ERROR_ALREADY_EXISTS) {
     if (arka) return EXIT_SUCCESS;
     const wchar_t* sinif = L"FLUTTER_RUNNER_WIN32_WINDOW";
     HWND w = ::FindWindowW(sinif, L"Thousand");

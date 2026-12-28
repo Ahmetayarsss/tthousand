@@ -18,6 +18,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../cekirdek/cekirdek.dart';
+import '../cekirdek/deneme.dart';
 import '../cekirdek/srs.dart';
 
 const KOPRU_KOK = r'C:\Ortak\yuzde-yuz-kopru';
@@ -138,7 +139,7 @@ void _yaz(File f, Object veri) {
 
 /// Köprüyü şimdi yaz (değişen dosyalar). Dönen: yazılan gün dosyası sayısı; köprü yoksa ya da hata olursa -1.
 int kopruYaz({String kok = KOPRU_KOK, bool heryerde = false}) {
-  if (!heryerde && !Platform.isWindows) return -1;
+  if (DENEME || (!heryerde && !Platform.isWindows)) return -1;
   try {
     if (!Directory(kok).existsSync()) return -1;
     final dizin = Directory('$kok${Platform.pathSeparator}apps${Platform.pathSeparator}$KOPRU_KIMLIK');
@@ -184,7 +185,7 @@ Timer? _zaman;
 
 /// Kısa süre sonra yaz (art arda cevaplarda tek yazma).
 void kopruPlanla() {
-  if (!Platform.isWindows) return;
+  if (DENEME || !Platform.isWindows) return;
   _zaman?.cancel();
   _zaman = Timer(const Duration(seconds: 3), kopruYaz);
 }

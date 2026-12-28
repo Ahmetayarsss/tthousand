@@ -44,6 +44,10 @@ class MainActivity : FlutterActivity() {
     if (savedInstanceState == null) hedefAl(intent)
   }
 
+  // Deneme modu (lib/cekirdek/deneme.dart): adb shell am start -n <paket>/.MainActivity --ez deneme true
+  override fun getDartEntrypointArgs(): MutableList<String>? =
+    if (intent?.getBooleanExtra("deneme", false) == true) mutableListOf("--deneme") else super.getDartEntrypointArgs()
+
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
     setIntent(intent)

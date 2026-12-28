@@ -4,10 +4,12 @@
  * (okuma.dart). Ardından köprü kaydı (kopru.dart) yenilenir.
  */
 import '../cekirdek/cekirdek.dart';
+import '../cekirdek/deneme.dart';
 import '../gezinme.dart';
 import 'kopru.dart';
 
 void calismaDokun([String? alan]) {
+  if (DENEME) return;
   final e = GEZGIN.su;
   final a = alan ?? (e == 'kartlar' ? 'sm' : (e == 'index' || e == 'sozluk') ? 'dm' : null);
   if (a == null) return;

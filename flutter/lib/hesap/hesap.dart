@@ -464,6 +464,21 @@ class HesapIsleri {
     await pushStats(true);
   }
 
+  /// Bir günün çalışma süresini sil (yalnız kart cevabı olmayan gün; ör. deneme sırasında oluşmuş kayıt). Önce
+  /// eşitlenir (olmazsa hata, hiçbir şey silinmez), sonra gün silinip damga yenilenir: öteki cihazlar bu hâli olduğu
+  /// gibi alır, silinen gün geri gelmez. Dönen: silindi mi.
+  Future<bool> gunSil(int gun) async {
+    if (account() != null) await esitle(true);
+    final dl = _harita(GUNK), e = dl['$gun'];
+    if (e is! Map || sayiOf(e['n']) > 0 || sayiOf(e['k']) > 0) return false;
+    dl.remove('$gun');
+    setJ(GUNK, dl);
+    setJ(SIFK, simdi());
+    log('hesap', {'a': 'gun_sil', 'g': gun});
+    if (account() != null) await esitle(true);
+    return true;
+  }
+
   /// Özet: değiştiyse dakikada en çok bir kez; değişmese de 10 dk'da bir ("son görülme" için).
   Future<bool> pushStats(bool force) async {
     if (account() == null) return false;
