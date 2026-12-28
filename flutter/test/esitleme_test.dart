@@ -97,6 +97,17 @@ void main() {
       expect(birlestir(y, 0, null, 0).keys[SRSK], y[SRSK], reason: 'sunucuda yedek yoksa yerel');
     });
 
+    test('kelime sırası (sona) en son değiştirenden gelir, öteki ayarlar yerelde kalır', () {
+      final y = {AYARK: {'listN': 100}, TURK: ['1|a']};
+      final u = {AYARK: {'listN': 20, 'sona': {'g': [1, 2, 3], 't': 50}}, TURK: ['4|q']};
+      final k = birlestir(y, 0, u, 0).keys;
+      expect(k[AYARK], {'listN': 100, 'sona': {'g': [1, 2, 3], 't': 50}});
+      expect(k[TURK], ['4|q'], reason: 'eski sıranın turu sürmesin');
+      final geri = {AYARK: {'listN': 100, 'sona': {'g': [], 't': 90}}, TURK: ['1|a']};
+      expect(birlestir(geri, 0, u, 0).keys, geri, reason: 'yerelde daha sonra geri alınmış');
+      expect((birlestir(y, 0, u, 7).keys[AYARK] as Map)['sona'], {'g': [1, 2, 3], 't': 50}, reason: 'sıfırlamada da geçer');
+    });
+
     test('kanonik: anahtar sırası fark etmez', () {
       expect(kanonik({'b': 1, 'a': {'y': 2, 'x': [1, {'k': 1, 'j': 2}]}}), kanonik({'a': {'x': [1, {'j': 2, 'k': 1}], 'y': 2}, 'b': 1}));
     });

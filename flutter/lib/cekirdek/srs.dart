@@ -365,13 +365,31 @@ class Srs {
     return out;
   }
 
-  /// Sıradaki yeni kelimeler (katalog sırasıyla). n verilmezse hepsi.
+  // ---- sona alınan gruplar (ayarlarda sona: {g: [grup no], t: değişme anı}; hesabın öteki cihazlarına da geçer) ----
+  /// Yeni kelimeleri, kendi seviyesinin öteki yeni kelimelerinden sonra gelen gruplar.
+  Set<int> sonaAlinan() {
+    final x = _harita(SETK)['sona'];
+    return x is Map && x['g'] is List ? {for (final g in x['g'] as List) sayiOf(g)} : <int>{};
+  }
+
+  void sonaAl(Iterable<int> gruplar) {
+    final s = _harita(SETK);
+    s['sona'] = {'g': gruplar.toList(), 't': saat()};
+    setJ(SETK, s);
+    try { depo.removeItem(BKEY); } catch (_) {}   // süren yeni kelime turu yeni sırayla kurulsun
+  }
+
+  /// Sıradaki yeni kelimeler (katalog sırasıyla; sona alınan gruplar seviyelerinin sonunda). n verilmezse hepsi.
   List<String> newList([int? n]) {
-    final s = _load(), out = <String>[];
+    final s = _load(), out = <String>[], son = sonaAlinan(), bekleyen = <String>[];
     for (var i = 0; i < _cat.length && (n == null || out.length < n); i++) {
-      if (!s.containsKey(_cat[i].k)) out.add(_cat[i].k);
+      final x = _cat[i];
+      if (bekleyen.isNotEmpty && x.lv != _cat[i - 1].lv) { out.addAll(bekleyen); bekleyen.clear(); }
+      if (s.containsKey(x.k)) continue;
+      (son.isNotEmpty && son.contains(int.tryParse(x.k.split('|').first)) ? bekleyen : out).add(x.k);
     }
-    return out;
+    out.addAll(bekleyen);
+    return n != null && out.length > n ? out.sublist(0, n) : out;
   }
 
   /// Sınav kuyruğu: tekrarlar (kutu yüksekten düşüğe, aynı kutu içinde karışık) + turun cevaplanmamış yeni kelimeleri.

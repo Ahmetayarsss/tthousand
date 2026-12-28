@@ -7,7 +7,8 @@
  *   ox3000_daily_v1    gün başına cevabı çok olan giriş; süre alanları (sm, dm) ayrıca en büyüğü, ilk başlangıç (b0) en küçüğü
  *   ox3000_sessions_v1 sınav oturumlarının birleşimi (zamana göre, son 300)
  *   ox3000_parca_v1    yerel; kaydı öteki cihazdan gelen kelimelerin yarım turu atılır
- *   ox3000_exam_batch_v1, ox3000_settings_v1   yerel varsa yerel (ayarlar cihaza göre kalır)
+ *   ox3000_exam_batch_v1, ox3000_settings_v1   yerel varsa yerel (ayarlar cihaza göre kalır); yalnız kelime sırası
+ *                      (ayarlarda sona: {g, t}) en son değişen cihazdan alınır ve süren yeni kelime turu da onunla gelir
  * İki cihazda AYNI gün eşitlemeden çalışılırsa o günün sayıları toplanmaz, büyüğü alınır.
  */
 import 'dart:convert';
@@ -38,13 +39,27 @@ String kanonik(Object? v) {
 Map<String, dynamic> _h(Object? v) => v is Map ? Map<String, dynamic>.from(v) : <String, dynamic>{};
 dynamic _kopya(Object? v) => v == null ? null : jsonDecode(jsonEncode(v));
 
+int _sonaAni(Map<String, dynamic> k) => sayiOf(_h(_h(k[AYARK])['sona'])['t']);
+
+/// Ayarlar: yerel; kelime sırası (sona) en son değiştirenden.
+Map<String, dynamic>? _ayar(Map<String, dynamic> y, Map<String, dynamic> u) {
+  if (y[AYARK] == null) return u[AYARK] == null ? null : _h(u[AYARK]);
+  final a = _h(y[AYARK]);
+  if (_sonaAni(u) > _sonaAni(y)) a['sona'] = _h(u[AYARK])['sona'];
+  return a;
+}
+
 Birlesim birlestir(Map<String, dynamic> yerel, int yerelSifir, Map<String, dynamic>? uzak, int uzakSifir) {
   final y = _h(_kopya(yerel)), u = _h(_kopya(uzak));
-  if (uzak == null || yerelSifir > uzakSifir) return Birlesim(y, yerelSifir);
+  if (uzak == null || yerelSifir > uzakSifir) {
+    final a = _ayar(y, u);
+    if (a != null) y[AYARK] = a;
+    return Birlesim(y, yerelSifir);
+  }
   if (uzakSifir > yerelSifir) {
     final out = <String, dynamic>{};
     for (final k in ILERLEME_ANAHTARLARI) { if (u[k] != null) out[k] = u[k]; }
-    final a = y[AYARK] ?? u[AYARK];
+    final a = _ayar(y, u);
     if (a != null) out[AYARK] = a;
     return Birlesim(out, uzakSifir);
   }
@@ -91,9 +106,9 @@ Birlesim birlestir(Map<String, dynamic> yerel, int yerelSifir, Map<String, dynam
   // yarım turlar: kaydı öteki cihazdan gelen kelimenin yerel yarım turu geçersiz
   final yp = _h(y[PARK])..removeWhere((k, _) => uzaktan.contains(k));
   if (yp.isNotEmpty) out[PARK] = yp;
-  for (final k in [TURK, AYARK]) {
-    final v = y[k] ?? u[k];
-    if (v != null) out[k] = v;
-  }
+  final tur = _sonaAni(u) > _sonaAni(y) ? u[TURK] : y[TURK] ?? u[TURK];
+  if (tur != null) out[TURK] = tur;
+  final ayar = _ayar(y, u);
+  if (ayar != null) out[AYARK] = ayar;
   return Birlesim(out, yerelSifir);
 }

@@ -318,7 +318,17 @@ class _AyarlarEkraniState extends State<AyarlarEkrani> with WidgetsBindingObserv
                   ]),
                 ]),
                 Pano(baslik: 'İlerleme', children: [
-                  _Satir(ilk: true, tehlike: true, baslik: 'İlerlemeyi sıfırla',
+                  _Satir(ilk: true, baslik: "İlk 300 kelimeyi A1'in sonuna al",
+                      alt: "Yeni kelimeler 301. kelimeden başlar; ilk üç yüzlük A1'in en sonunda gelir. Hesabına bağlı öteki cihazlarda da geçerli olur.",
+                      children: [
+                        _Anahtar(acik: SRS.sonaAlinan().isNotEmpty, etiket: "İlk 300 kelimeyi A1'in sonuna al", onBas: () {
+                          SRS.sonaAl(SRS.sonaAlinan().isEmpty ? const [1, 2, 3] : const []);
+                          HESAP.esitle(true).catchError((_) => false);
+                          setState(() {});
+                          duyur(SRS.sonaAlinan().isEmpty ? 'Kelimeler baştaki sırasında' : 'İlk 300 kelime sona alındı', 1800);
+                        }),
+                      ]),
+                  _Satir(tehlike: true, baslik: 'İlerlemeyi sıfırla',
                       alt: 'Bütün kelimeler yeniden "yeni" olur. Hesabın, arkadaşların ve ayarların kalır. Hesabına bağlı öteki cihazlarda da sıfırlanır.',
                       children: [
                         Dugme(kucuk: true, tur: 'kirmizi', metin: 'Sıfırla', onBas: () async {

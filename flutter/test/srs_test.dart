@@ -418,4 +418,26 @@ void main() {
     expect(bekleyen(), [0, 1, 2]);
     expect(json(Srs.KEY)[kc], r);
   });
+
+  test('sona alınan gruplar: yeni kelimeleri seviyelerinin sonunda gelir', () {
+    final gruplar = gruplariOku(), S = Srs(KotaliDepo())..setCatalog(Srs.catalogFromGroups(gruplariOku()));
+    final once = S.newList();
+    S.examQueue();   // eski sırayla tur kuruldu
+    S.sonaAl(const [1, 2, 3]);
+    final l = S.newList();
+    int no(String k) => int.parse(k.split('|').first);
+    expect(l.length, once.length);
+    expect(l.toSet(), once.toSet());
+    expect(no(l.first), 4);
+    expect(l.take(600).every((k) => no(k) >= 4 && no(k) <= 9), true);
+    expect(l.sublist(600, 900).map(no).toSet(), {1, 2, 3});
+    expect(no(l[900]), 10);
+    expect(gruplar[8].level, 'A1');
+    expect(S.newList(700).sublist(600), l.sublist(600, 700), reason: 'sınırlı istek de aynı sırada');
+    expect(S.examQueue().news.every((k) => no(k) == 4), true, reason: 'sınavın yeni turu da 4. gruptan');
+    S.answer(l.first, true, 'en2tr');
+    expect(S.newList(1), [l[1]]);
+    S.sonaAl(const []);
+    expect(S.newList(3), once.take(3));
+  });
 }
