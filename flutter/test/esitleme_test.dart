@@ -128,6 +128,17 @@ void main() {
       expect(b.pushSayisi, n, reason: 'değişiklik yokken yedek yeniden gönderilmez');
     });
 
+    test('arka plana geçerken az önce eşitlenmiş olsa da yeni çalışma gönderilir', () async {
+      final b = Bulut()..bagli.add('tel');
+      final tel = Cihaz(b, 'tel');
+      tel.srs.setCatalog(kat);
+      await tel.A.esitle(true);
+      tel.srs.answer(kat[0].k, true, 'en2tr');
+      tel.A.arkaPlan();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(b.yedek['keys'][SRSK].keys, [kat[0].k]);
+    });
+
     test('sıfırlama öteki cihaza da geçer', () async {
       final b = Bulut()..bagli.addAll(['pc', 'tel']);
       final pc = Cihaz(b, 'pc'), tel = Cihaz(b, 'tel');

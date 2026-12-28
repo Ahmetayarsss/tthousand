@@ -595,7 +595,7 @@ class HesapIsleri {
     hatirlatmaPlanla(false);
     if (account() == null) return;
     pushStats(false).catchError((_) => false);
-    esitle(false).catchError((_) => false);
+    esitle(true).catchError((_) => false);   // kısa çalışma da gitsin (20 sn sınırı burada uygulanmaz)
     pushLogs(false);
   }
 

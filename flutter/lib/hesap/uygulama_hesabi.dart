@@ -61,6 +61,8 @@ Future<void> hesapKur({bool arka = false}) async {
   // Eşitlemeyle öteki cihazın ilerlemesi geldi: köprü yazılsın, açık ekran yenilensin (süren sınav bozulmasın).
   HESAP.veriDegisti = () { kopruPlanla(); if (GEZGIN.su != 'kartlar') GEZGIN.yenile(); };
   Timer(const Duration(seconds: 2), () => HESAP.acilis());
+  // Bilgisayarda uygulama gün boyu açık kalabilir: telefondaki çalışma 10 dakikada bir alınsın (köprüye de düşsün).
+  if (Platform.isWindows) Timer.periodic(const Duration(minutes: 10), (_) => HESAP.esitle(false).catchError((_) => false));
 }
 
 // Bildirime dokunarak açıldıysa gidilecek ekran: (ad, mod). Bir kez verir.
