@@ -52,6 +52,9 @@ class Gezgin extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Açık ekranı yeniden kur (ilerleme dışarıdan değişti: eşitleme).
+  void yenile() { ziyaret++; notifyListeners(); }
+
   /// Bir önceki sayfa; geçmiş yoksa uygulamadan çık.
   void geri() {
     if (gecmis.length > 1) {

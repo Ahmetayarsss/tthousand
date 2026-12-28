@@ -31,6 +31,7 @@ import '../kartlar/cevirme_geometri.dart' show PAY;
 import '../kartlar/deste.dart';
 import '../kartlar/kart_yuzu.dart';
 import '../kartlar/kisayollar.dart';
+import '../kopru/sure.dart';
 import '../kartlar/klavye.dart';
 import '../kartlar/oturum.dart' as O;
 import '../ses.dart';
@@ -368,6 +369,7 @@ class _KartlarEkraniState extends State<KartlarEkrani> {
   // aç (Enter da açar), Bilemedim, Bildim, kelimeyi yeniden dinle.
   KeyEventResult _tus(FocusNode _, KeyEvent e) {
     if (e is KeyUpEvent) return KeyEventResult.ignored;
+    if (e is KeyDownEvent) calismaDokun();
     final hw = HardwareKeyboard.instance;
     if (hw.isControlPressed || hw.isMetaPressed || hw.isAltPressed) return KeyEventResult.ignored;
     if (_sonuc != null || pencereAcikMi()) return KeyEventResult.ignored;

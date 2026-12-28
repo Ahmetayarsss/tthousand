@@ -10,6 +10,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 
 import '../cekirdek/cekirdek.dart';
+import '../kopru/sure.dart';
 import '../ses.dart';
 import 'liste.dart';
 
@@ -29,7 +30,10 @@ class OkumaDurumu {
 
 final Set<void Function(OkumaDurumu)> _dinleyenler = {};
 final Set<void Function(String)> _hataDinleyenler = {};
-void _bildir(OkumaDurumu d) { for (final f in _dinleyenler.toList()) { f(d); } }
+void _bildir(OkumaDurumu d) {
+  if (d.etkin && d.kelime != null) calismaDokun('dm');   // dinleme de çalışma süresidir
+  for (final f in _dinleyenler.toList()) { f(d); }
+}
 void _hataBildir(String m) { for (final f in _hataDinleyenler.toList()) { f(m); } }
 void Function() dinle(void Function(OkumaDurumu) f) { _dinleyenler.add(f); return () => _dinleyenler.remove(f); }
 void Function() hata(void Function(String) f) { _hataDinleyenler.add(f); return () => _hataDinleyenler.remove(f); }

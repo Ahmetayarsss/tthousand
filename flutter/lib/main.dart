@@ -4,7 +4,10 @@
  * Geri tuşu (bilgisayarda Esc) önce açık pencereyi kapatır, sonra ekranın kendi işini yapar, sonra bir önceki sayfaya
  * döner (gezinme.dart). Sayfalar arası kaydırma ekranlarda (bilesenler/kaydir.dart); bilgisayarda ok tuşları da.
  * Kökte bir kez: ortadaki pencere (karşılama, onaylar), alttaki kısa bildirimler, kayıt hatası uyarısı.
- * Arka plana geçerken depo ve kayıtlar hemen yazılır, hesap işleri (özet, yedek, hatırlatmalar) yapılır.
+ * Arka plana geçerken depo ve kayıtlar hemen yazılır, hesap işleri (özet, eşitleme, hatırlatmalar) yapılır.
+ * Windows'ta "--arka" ile pencere açmadan çalışır (windows/runner/main.cpp): hesabı eşitler (telefondaki çalışma
+ * gelsin), yüzde yüz köprüsünü yazar (kopru/kopru.dart) ve kapanır; Görev Zamanlayıcı çağırır. "--arka --sifirla"
+ * ilerlemeyi sıfırlar.
  */
 import 'dart:async';
 import 'dart:io';
@@ -25,14 +28,17 @@ import 'ekranlar/liste.dart';
 import 'ekranlar/sozluk.dart';
 import 'gezinme.dart';
 import 'hesap/uygulama_hesabi.dart';
+import 'kopru/kopru.dart';
+import 'kopru/sure.dart';
 import 'okuma/okuma.dart';
 import 'ses.dart';
 import 'tema.dart';
 
 final ValueNotifier<bool> _kayitHatasi = ValueNotifier(false);
 
-Future<void> main() async {
+Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
+  if (args.contains('--arka')) { await _arkaPlan(args); return; }
   Object? hata;
   try {
     await cekirdekKur();
@@ -45,12 +51,29 @@ Future<void> main() async {
       };
     }
     await hesapKur();
+    kopruPlanla();
     okumaKur();
     unawaited(sesleriYukle());
   } catch (e) {
     hata = e;
   }
   runApp(Uygulama(hata: hata));
+}
+
+/// Penceresiz çalışma: eşitle, köprüyü yaz, kapan (en çok ~1 dk).
+Future<void> _arkaPlan(List<String> args) async {
+  try {
+    await cekirdekKur();
+    await hesapKur(arka: true);
+    if (args.contains('--sifirla')) {
+      await HESAP.ilerlemeyiSifirla().timeout(const Duration(seconds: 60));
+    } else {
+      await HESAP.esitle(true).timeout(const Duration(seconds: 60));
+    }
+  } catch (_) {}
+  try { kopruYaz(); } catch (_) {}
+  try { await hepsiniYaz().timeout(const Duration(seconds: 10)); } catch (_) {}
+  exit(0);
 }
 
 /// Bilgisayarda ok tuşları sayfa değiştirir: uygulamanın kendi ok tuşu kısayolları (odak gezdirme) kaldırılır.
@@ -60,6 +83,7 @@ final Map<ShortcutActivator, Intent> _kisayollar = Map.of(WidgetsApp.defaultShor
 
 KeyEventResult _tus(FocusNode _, KeyEvent e) {
   if (e is! KeyDownEvent) return KeyEventResult.ignored;
+  calismaDokun();
   final hw = HardwareKeyboard.instance;
   if (hw.isControlPressed || hw.isAltPressed || hw.isMetaPressed || hw.isShiftPressed) return KeyEventResult.ignored;
   final k = e.logicalKey;
@@ -151,8 +175,10 @@ class _KokState extends State<Kok> with WidgetsBindingObserver {
     if (s == AppLifecycleState.paused || s == AppLifecycleState.hidden || s == AppLifecycleState.detached) {
       hepsiniYaz();
       try { HESAP.arkaPlan(); } catch (_) {}
+      try { kopruYaz(); } catch (_) {}
     } else if (s == AppLifecycleState.resumed) {
       Timer(const Duration(milliseconds: 300), _hedefeGit);
+      try { HESAP.esitle(false).catchError((_) => false); } catch (_) {}   // öteki cihazda çalışıldıysa gelsin
     }
   }
 
@@ -182,9 +208,13 @@ class _KokState extends State<Kok> with WidgetsBindingObserver {
           color: t.bg,
           child: Stack(children: [
             Positioned.fill(
-              child: ListenableBuilder(
-                listenable: GEZGIN,
-                builder: (context, _) => KeyedSubtree(key: ValueKey(GEZGIN.ziyaret), child: _ekran(GEZGIN.su)),
+              child: Listener(   // çalışma süresi: her dokunuş sayılır (kopru/sure.dart)
+                behavior: HitTestBehavior.translucent,
+                onPointerDown: (_) => calismaDokun(),
+                child: ListenableBuilder(
+                  listenable: GEZGIN,
+                  builder: (context, _) => KeyedSubtree(key: ValueKey(GEZGIN.ziyaret), child: _ekran(GEZGIN.su)),
+                ),
               ),
             ),
             const Positioned.fill(child: DuyuruAlani()),

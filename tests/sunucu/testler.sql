@@ -106,6 +106,34 @@ reset role;
 select test.ok((select count(*) from public.kayitlar where user_id = :'A') = 3, 'sunucuda A için 3 kayıt var');
 set role authenticated;
 
+-- ---------- ek cihaz (aynı hesap iki cihazda) ----------
+reset role;
+insert into auth.users values ('44444444-4444-4444-4444-444444444444'), ('55555555-5555-5555-5555-555555555555');
+set role authenticated;
+select set_config('request.jwt.claim.sub', '44444444-4444-4444-4444-444444444444', false);
+select test.ok((public.cihaz_bagla('AAAA-BBBB-CCCC')->>'ok') = 'false', 'ek cihaz: yanlış kurtarma kodu ok false');
+select public.create_profile('Gecici');
+select test.ok((public.cihaz_bagla(:'a_kurtarma')->>'code') = :'a_kod', 'ek cihaz kurtarma koduyla hesaba bağlanır');
+select test.ok((public.cihaz_bagla(:'a_kurtarma')->>'ok') = 'true', 'ikinci kez bağlamak zararsız');
+select test.ok((public.get_backup() #>> '{keys,ox3000_srs_v1,1|apple,b}') = '3', 'ek cihaz hesabın yedeğini okur');
+select public.push_backup('{"v":1,"keys":{"ox3000_srs_v1":{"1|apple":{"b":4}}}}');
+select test.ok((public.dashboard()#>>'{me,code}') = :'a_kod' and json_array_length(public.dashboard()->'friends') = 1,
+  'ek cihaz aynı hesabı ve arkadaşları görür');
+select test.ok((public.create_profile('Baska')->>'code') = :'a_kod', 'ek cihazda create_profile bağlı hesabı döner');
+select set_config('request.jwt.claim.sub', :'A', false);
+select test.ok((public.get_backup() #>> '{keys,ox3000_srs_v1,1|apple,b}') = '4', 'asıl cihaz ek cihazın yazdığını okur (hesap taşınmadı)');
+select public.push_stats('{"gun":20370,"cevap":12,"dongu":40,"olgun":5,"seri":3}');
+reset role;
+select test.ok(not exists (select 1 from public.profiles where nick = 'Gecici')
+  and (select count(*) from public.cihazlar where profil = :'A') = 1, 'ek cihazın geçici hesabı silindi, bağ kuruldu');
+set role authenticated;
+select set_config('request.jwt.claim.sub', '55555555-5555-5555-5555-555555555555', false);
+select test.ok(public.get_backup() is null, 'bağlanmamış cihaz yedeği okuyamaz');
+do $$ begin perform public.push_stats('{}'); raise exception 'HATA - bağlı olmayan cihaz hesaba yazdı';
+exception when raise_exception then
+  if sqlerrm <> 'profil_yok' then raise; end if;
+  raise notice 'ok - bağlanmamış cihaz hesaba yazamaz (profil_yok)'; end $$;
+
 -- ---------- kurtarma koduyla hesap taşıma ----------
 select set_config('request.jwt.claim.sub', :'C', false);
 select test.ok((public.claim_account('AAAA-BBBB-CCCC')->>'ok') = 'false', 'yanlış kurtarma kodu: ok false');
@@ -117,6 +145,8 @@ set role anon;
 select test.ok((public.bildirim_kontrol(:'a_anahtar')->>'ok') = 'false', 'taşınınca eski telefonun bildirim anahtarı geçersiz');
 reset role;
 select test.ok(not exists (select 1 from public.profiles where id = :'A'), 'eski girişte profil kalmaz');
+select test.ok((select profil from public.cihazlar where uid = '44444444-4444-4444-4444-444444444444') = :'C',
+  'hesap taşınınca ek cihaz bağı da yeni kimliğe geçer');
 
 -- ---------- hesabı silme ----------
 set role authenticated;
@@ -128,3 +158,4 @@ select test.ok(not exists (select 1 from public.profiles where id = :'C')
   and not exists (select 1 from public.kayitlar where user_id = :'C')
   and not exists (select 1 from public.friendships where user_id = :'C' or friend_id = :'C')
   and not exists (select 1 from auth.users where id = :'C'), 'hesap silinince yedek, kayıtlar, arkadaşlıklar ve giriş de silinir');
+select test.ok(not exists (select 1 from public.cihazlar), 'hesap silinince ek cihaz bağları da silinir');

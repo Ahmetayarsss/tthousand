@@ -14,11 +14,13 @@ import 'dart:convert';
 import '../cekirdek/depo.dart';
 import '../cekirdek/log.dart';
 import '../cekirdek/srs.dart';
+import 'birlestir.dart';
 
 const URL0 = 'https://ezztsktfyangyzrdkszb.supabase.co';
 const KEY0 = 'sb_publishable_vqOeOUAiwe_4K78s_tS0Iw_lhueOwhY';   // herkese açık anahtar (güvenlik sunucudaki kurallarda)
 const SKEY = 'ox3000_oturum_v1', AKEY = 'ox3000_hesap_v1', YKEY = 'ox3000_esitleme_v1', PKEY = 'ox3000_pano_v1';
 const GKEY = 'ox3000_log_gonder_v1', IZINK = 'ox3000_kayit_izni_v1';
+const SIFK = 'ox3000_sifir_v1';      // ilerlemenin en son sıfırlandığı an (ms); eşitlemede eski taraf atılır
 const NKEY = 'ox3000_bildirim_v1';   // bu telefona özel: {anahtar, izin: 1 (bir kez soruldu), hata: ms}
 const SETK = 'ox3000_settings_v1', HKEY = 'ox3000_hatirlatma_v1', KKEY = 'ox3000_kurulum_v1';
 const Map<String, dynamic> BVAR = {'seri': true, 'seriSaat': '20:00', 'tekrar': true, 'tekrarSaat': '09:00', 'arkadas': true, 'durt': true};
@@ -226,7 +228,7 @@ class HesapIsleri {
     final ns = await _signIn(), a = account();
     if (a != null && a.recovery != null) {
       try {
-        final cr = await http('/rest/v1/rpc/claim_account', {'p_recovery': a.recovery}, ns['at'] as String?);
+        final cr = await _bagla(a.recovery!, ns['at'] as String?);
         log('hesap', {'a': 'oturum_yenilendi'});
         if (cr is Map && cr['ok'] == true) zamanla(() => bildirimHesapDegisti(true), 0);   // eski bildirim anahtarı geçersiz oldu
       } catch (_) {}
@@ -241,6 +243,18 @@ class HesapIsleri {
     return s['at'] as String?;
   }
 
+  /// Bu cihazı kurtarma koduyla hesaba bağlar (hesap öteki cihazlarda da çalışmaya devam eder). Sunucuda
+  /// cihaz_bagla yoksa (eski kurulum) hesabı bu cihaza taşır.
+  Future<dynamic> _bagla(String kod, String? token) async {
+    try {
+      return await http('/rest/v1/rpc/cihaz_bagla', {'p_recovery': kod}, token);
+    } on HesapHatasi catch (e) {
+      if (e.status != 404) rethrow;
+      return await http('/rest/v1/rpc/claim_account', {'p_recovery': kod}, token);
+    }
+  }
+
+  static const _BAGSIZ = {'create_profile', 'claim_account', 'cihaz_bagla'};
   Future<dynamic> rpc(String fn, [Map<String, dynamic>? args]) async {
     var t = await _token(false);
     try {
@@ -249,6 +263,16 @@ class HesapIsleri {
       if (e.status == 401) {
         t = await _token(true);
         return await http('/rest/v1/rpc/$fn', args ?? {}, t);
+      }
+      // Hesap bu girişte değil (başka cihaza taşınmış ya da bağ kopmuş): kayıtlı kurtarma koduyla yeniden bağlan.
+      final a = account();
+      if (e.message == 'profil_yok' && !_BAGSIZ.contains(fn) && a?.recovery != null) {
+        final cr = await _bagla(a!.recovery!, t);
+        if (cr is Map && cr['ok'] == true) {
+          log('hesap', {'a': 'yeniden_baglandi'});
+          zamanla(() => bildirimHesapDegisti(true), 0);
+          return await http('/rest/v1/rpc/$fn', args ?? {}, t);
+        }
       }
       rethrow;
     }
@@ -271,9 +295,9 @@ class HesapIsleri {
     return a;
   }
 
-  /// Kurtarma koduyla eski hesabı al; yedek varsa döner (restore ile yazılır).
+  /// Kurtarma koduyla hesabı bu cihaza da bağla; yedek varsa döner (restore ile yazılır).
   Future<ClaimSonucu> claim(String code) async {
-    final r = await rpc('claim_account', {'p_recovery': code});
+    final r = await _bagla(code, await _token(false));
     if (r is! Map || r['ok'] != true) return const ClaimSonucu(false);
     final a = Hesap(r['nick'].toString(), r['code'].toString(), fmtRec(code), simdi());
     setJ(AKEY, a.json());
@@ -298,6 +322,7 @@ class HesapIsleri {
       }
     }
     SRS.reload();
+    if (eksik.isEmpty) setJ(SIFK, sayiOf(b['sifir']));
     if (eksik.isNotEmpty) log('hesap_hata', {'f': 'geri_yukle', 'eksik': eksik.length});
     return GeriYukleme(eksik.isEmpty, eksik);
   }
@@ -369,7 +394,74 @@ class HesapIsleri {
   Map<String, dynamic> snapshot() {
     final keys = <String, dynamic>{};
     for (final k in BKEYS) { final v = getJ(k, null); if (v != null) keys[k] = v; }
-    return {'v': 1, 't': simdi(), 'keys': keys};
+    return {'v': 1, 't': simdi(), 'sifir': sifirDamgasi(), 'keys': keys};
+  }
+
+  int sifirDamgasi() => sayiOf(getJ(SIFK, 0));
+
+  // ---------------- eşitleme (aynı hesap birden çok cihazda) ----------------
+  /// İlerleme eşitlemeyle dışarıdan değişti (ekran yenilensin, köprü yazılsın).
+  void Function()? veriDegisti;
+  /// Penceresiz (arka plan) çalışma: ilerleme değişmedikçe arkadaşlara "son görülme" gönderilmez.
+  bool sessiz = false;
+  Future<bool>? _esitIs;
+  int _esitAt = 0;
+
+  /// Sunucudaki yedeği al, bu cihazın ilerlemesiyle birleştir (birlestir.dart), sonucu iki tarafa da yaz.
+  /// force değilse 20 sn'de en çok bir kez. Dönen: bu cihazın ilerlemesi değişti mi.
+  Future<bool> esitle([bool force = false]) {
+    if (account() == null) return Future.value(false);
+    if (!force && _esitIs == null && ago(_esitAt) < 20000) return Future.value(false);
+    return _esitIs ??= _esitle().whenComplete(() { _esitIs = null; _esitAt = simdi(); });
+  }
+
+  Future<bool> _esitle() async {
+    dynamic b = await rpc('get_backup', {});
+    if (b is! Map) {   // yedek yok ya da bu giriş hesaba bağlı değil: özet göndermek bağı sınar (rpc yeniden bağlar)
+      await rpc('push_stats', {'p': stats()});
+      b = await rpc('get_backup', {});
+    }
+    final uzak = b is Map && b['keys'] is Map ? Map<String, dynamic>.from(b['keys'] as Map) : null;
+    final uzakSifir = b is Map ? sayiOf(b['sifir']) : 0;
+    final yerel = snapshot()['keys'] as Map<String, dynamic>;
+    final son = birlestir(yerel, sifirDamgasi(), uzak, uzakSifir);
+    var degisti = false;
+    for (final k in BKEYS) {
+      final yeni = son.keys[k], eski = yerel[k];
+      if (kanonik(yeni) == kanonik(eski)) continue;
+      degisti = true;
+      if (yeni == null) { try { depo.removeItem(k); } catch (_) {} } else { SRS.yaz(k, jsonEncode(yeni)); }
+    }
+    if (son.sifir != sifirDamgasi()) { setJ(SIFK, son.sifir); degisti = true; }
+    if (degisti) {
+      SRS.reload();
+      log('hesap', {'a': 'esitlendi'});
+      hatirlatSoon();
+      try { veriDegisti?.call(); } catch (_) {}
+    }
+    final h = '${_hash(jsonEncode(son.keys))}';
+    if (uzak == null || uzakSifir != son.sifir || kanonik(uzak) != kanonik(son.keys)) {
+      await rpc('push_backup', {'p': {'v': 1, 't': simdi(), 'sifir': son.sifir, 'keys': son.keys}});
+    }
+    final y = _harita(YKEY);
+    y['b'] = h;
+    y['bAt'] = simdi();
+    setJ(YKEY, y);
+    if (degisti || !sessiz) pushStats(degisti).catchError((_) => false);
+    return degisti;
+  }
+
+  /// İlerlemeyi sıfırla (kutular, günlük sayılar, sınav oturumları); hesap, arkadaşlar ve ayarlar kalır. Sıfırlama
+  /// damgası sayesinde aynı hesaptaki öteki cihazlar da ilk eşitlemede sıfırlanır.
+  Future<void> ilerlemeyiSifirla() async {
+    SRS.reset();
+    try { depo.removeItem(OTK); } catch (_) {}
+    setJ(SIFK, simdi());
+    log('hesap', {'a': 'sifirla'});
+    hatirlatSoon();
+    if (account() == null) return;
+    await esitle(true);
+    await pushStats(true);
   }
 
   /// Özet: değiştiyse dakikada en çok bir kez; değişmese de 10 dk'da bir ("son görülme" için).
@@ -481,7 +573,7 @@ class HesapIsleri {
     if (_syncTimer != null) iptal(_syncTimer);
     _syncTimer = zamanla(() {
       pushStats(force).catchError((e) { if (!(e is HesapHatasi && e.net)) log('hesap_hata', {'f': 'ozet', 'm': _kisa(e)}); return false; });
-      if (withBackup) pushBackup(false).catchError((e) { if (!(e is HesapHatasi && e.net)) log('hesap_hata', {'f': 'yedek', 'm': _kisa(e)}); return false; });
+      if (withBackup) esitle(false).catchError((e) { if (!(e is HesapHatasi && e.net)) log('hesap_hata', {'f': 'yedek', 'm': _kisa(e)}); return false; });
     }, force ? 300 : 1500);
   }
 
@@ -492,7 +584,8 @@ class HesapIsleri {
   void acilis() {
     hatirlatmaPlanla(false);
     if (account() == null) return;
-    syncSoon(false, false);
+    esitle(true).catchError((e) { if (!(e is HesapHatasi && e.net)) log('hesap_hata', {'f': 'esitle', 'm': _kisa(e)}); return false; })
+        .whenComplete(() => syncSoon(false, false));
     if (ago(_harita(GKEY)['at']) > 600000) pushLogs(false);
     bildirimKur(false);
   }
@@ -502,7 +595,7 @@ class HesapIsleri {
     hatirlatmaPlanla(false);
     if (account() == null) return;
     pushStats(false).catchError((_) => false);
-    pushBackup(false).catchError((_) => false);
+    esitle(false).catchError((_) => false);
     pushLogs(false);
   }
 

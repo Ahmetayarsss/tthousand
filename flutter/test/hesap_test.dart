@@ -32,6 +32,7 @@ class Sunucu {
     switch (fn) {
       case 'create_profile': return cevap({'nick': body['p_nick'], 'code': 'AB12CD', 'recovery': 'ABCD-EFGH-JKLM'});
       case 'claim_account':
+      case 'cihaz_bagla':
         return cevap((body['p_recovery'] as String).replaceAll('-', '').length == 12 ? {'ok': true, 'nick': 'Eski', 'code': 'ZZ99YY'} : {'ok': false});
       case 'get_backup': return cevap(yedek);
       case 'push_backup': yedek = jsonDecode(jsonEncode(body['p'])); return cevap(null);
@@ -117,7 +118,7 @@ void main() {
     final r = await o.A.claim('abcdefghjklm');
     expect(r.ok, true);
     expect(r.account!.recovery, 'ABCD-EFGH-JKLM');
-    expect(o.sv.cagri.sublist(o.sv.cagri.length - 2), ['claim_account', 'get_backup']);
+    expect(o.sv.cagri.sublist(o.sv.cagri.length - 2), ['cihaz_bagla', 'get_backup']);
     final g = o.A.restore(r.backup);
     expect([g.ok, g.eksik], [true, <String>[]]);
     expect(o.SRS.records()['1|apple'], isNotNull);
@@ -135,7 +136,7 @@ void main() {
       'ox3000_bildirim_v1': jsonEncode({'anahtar': 'x', 'izin': 1}),
     }, Sunucu(yenilemeYok: true), null, (f, ms) { f(); return 0; });
     await o.A.dashboard();
-    expect(o.sv.cagri, ['/auth/v1/token?grant_type=refresh_token', '/auth/v1/signup', 'claim_account', 'dashboard']);
+    expect(o.sv.cagri, ['/auth/v1/token?grant_type=refresh_token', '/auth/v1/signup', 'cihaz_bagla', 'dashboard']);
     expect(js(o.ls['ox3000_oturum_v1'])['at'], 'yeni');
     expect(js(o.ls['ox3000_bildirim_v1']), {'izin': 1}, reason: 'eski bildirim anahtarı silinir');
     expect(o.ls['ox3000_pano_v1'], isNotNull, reason: 'pano saklanır (bağlantı yokken gösterilir)');

@@ -7,6 +7,23 @@
 
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
                       _In_ wchar_t *command_line, _In_ int show_command) {
+  // Thousand: tek örnek. "--arka" (penceresiz eşitleme; Görev Zamanlayıcı çağırır) uygulama açıkken hiçbir şey
+  // yapmaz; uygulama açılırken arka plan çalışması sürüyorsa bitmesi beklenir; ikinci kez açılırsa açık pencere öne
+  // gelir. (İki örnek aynı depoyu aynı anda yazmasın.)
+  const bool arka = ::wcsstr(command_line, L"--arka") != nullptr;
+  ::CreateMutexW(nullptr, FALSE, L"Local\\ThousandTekOrnek");
+  if (::GetLastError() == ERROR_ALREADY_EXISTS) {
+    if (arka) return EXIT_SUCCESS;
+    const wchar_t* sinif = L"FLUTTER_RUNNER_WIN32_WINDOW";
+    HWND w = ::FindWindowW(sinif, L"Thousand");
+    if (w && ::IsWindowVisible(w)) {
+      if (::IsIconic(w)) ::ShowWindow(w, SW_RESTORE);
+      ::SetForegroundWindow(w);
+      return EXIT_SUCCESS;
+    }
+    for (int i = 0; i < 150 && ::FindWindowW(sinif, L"Thousand"); i++) ::Sleep(200);
+  }
+
   // Attach to console when present (e.g., 'flutter run') or create a
   // new console when running with a debugger.
   if (!::AttachConsole(ATTACH_PARENT_PROCESS) && ::IsDebuggerPresent()) {
@@ -25,6 +42,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   project.set_dart_entrypoint_arguments(std::move(command_line_arguments));
 
   FlutterWindow window(project);
+  window.SetGizli(arka);
   // Thousand: telefon oranında dar ve uzun pencere (eski masaüstü sürümüyle aynı: 520x900, en az 380x600).
   Win32Window::Point origin(10, 10);
   Win32Window::Size size(520, 900);

@@ -14,6 +14,8 @@ import 'package:package_info_plus/package_info_plus.dart';
 
 import '../bildirim/kopru.dart';
 import '../cekirdek/cekirdek.dart';
+import '../gezinme.dart';
+import '../kopru/kopru.dart';
 import 'hesap.dart';
 
 late HesapIsleri HESAP;
@@ -34,7 +36,7 @@ String utf8Govde(http.Response r) {
   try { return const Utf8Decoder().convert(r.bodyBytes); } catch (_) { return r.body; }
 }
 
-Future<void> hesapKur() async {
+Future<void> hesapKur({bool arka = false}) async {
   try {
     final p = await PackageInfo.fromPlatform();
     SURUM = p.version;
@@ -54,6 +56,10 @@ Future<void> hesapKur() async {
     CIHAZ = '${Platform.operatingSystem}; Thousand $SURUM';
   }
   HESAP = HesapIsleri(depo: DEPO, fetch: _getir, SRS: SRS, L: OXLOG, B: BILDIRIM, cihaz: CIHAZ, surum: SURUM);
+  HESAP.sessiz = arka;
+  if (arka) return;   // penceresiz çalışma: yalnız eşitleme (main.dart)
+  // Eşitlemeyle öteki cihazın ilerlemesi geldi: köprü yazılsın, açık ekran yenilensin (süren sınav bozulmasın).
+  HESAP.veriDegisti = () { kopruPlanla(); if (GEZGIN.su != 'kartlar') GEZGIN.yenile(); };
   Timer(const Duration(seconds: 2), () => HESAP.acilis());
 }
 

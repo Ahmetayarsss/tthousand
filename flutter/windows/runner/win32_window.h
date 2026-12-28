@@ -56,6 +56,9 @@ class Win32Window {
   void TamEkran(bool ac);
   void TamEkranDegistir() { TamEkran(!tam_ekran_); }
 
+  // Thousand: penceresiz (arka plan) çalışma; pencere hiç gösterilmez.
+  void SetGizli(bool gizli) { gizli_ = gizli; }
+
   // Return a RECT representing the bounds of the current client area.
   RECT GetClientArea();
 
@@ -97,6 +100,7 @@ class Win32Window {
   bool quit_on_close_ = false;
 
   bool tam_ekran_ = false;
+  bool gizli_ = false;
 
   // window handle for top level window.
   HWND window_handle_ = nullptr;

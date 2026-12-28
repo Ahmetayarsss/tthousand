@@ -25,7 +25,6 @@ import '../hesap/karsilama.dart';
 import '../hesap/uygulama_hesabi.dart';
 import '../ilerleme/veri.dart' show sayi;
 import '../kartlar/kisayollar.dart';
-import '../kartlar/oturum.dart' show OTURUM_ANAHTARI;
 import '../okuma/okuma.dart' as Okuma;
 import '../tema.dart';
 
@@ -318,6 +317,18 @@ class _AyarlarEkraniState extends State<AyarlarEkrani> with WidgetsBindingObserv
                     ],
                   ]),
                 ]),
+                Pano(baslik: 'İlerleme', children: [
+                  _Satir(ilk: true, tehlike: true, baslik: 'İlerlemeyi sıfırla',
+                      alt: 'Bütün kelimeler yeniden "yeni" olur. Hesabın, arkadaşların ve ayarların kalır. Hesabına bağlı öteki cihazlarda da sıfırlanır.',
+                      children: [
+                        Dugme(kucuk: true, tur: 'kirmizi', metin: 'Sıfırla', onBas: () async {
+                          if (!await onayla('Tüm ilerleme silinsin mi?', 'Kutular, sınav kayıtları ve istatistikler silinir. Geri alınamaz.', evet: 'Sıfırla', tehlikeli: true)) return;
+                          HESAP.ilerlemeyiSifirla().catchError((_) {});
+                          if (mounted) setState(() {});
+                          duyur('İlerleme sıfırlandı', 1800);
+                        }),
+                      ]),
+                ]),
                 Pano(baslik: 'Listeyi oku', children: [
                   _Satir(ilk: true, baslik: 'Başa dön', alt: 'Liste bitince baştan başlasın.', children: [
                     _Anahtar(acik: SRS.opt('loop', true) == true, etiket: 'Başa dön', onBas: () => _okumaAyari('Başa dön', 'loop', true)),
@@ -422,8 +433,8 @@ class _AyarlarEkraniState extends State<AyarlarEkrani> with WidgetsBindingObserv
                       Dugme(kucuk: true, tur: 'kirmizi', metin: 'Sıfırla', onBas: () async {
                         if (!await onayla('Tüm ilerleme silinsin mi?', 'Kutular, sınav kayıtları, istatistikler.', evet: 'Sıfırla', tehlikeli: true)) return;
                         OXLOG.add('dev', {'a': 'sifirla'});
-                        SRS.reset(); SRS.setDev(off: 0);
-                        try { DEPO.removeItem(OTURUM_ANAHTARI); } catch (_) {}
+                        SRS.setDev(off: 0);
+                        HESAP.ilerlemeyiSifirla().catchError((_) {});
                         setState(() {}); HESAP.hatirlatmaPlanla(true); duyur('İlerleme sıfırlandı', 1800);
                       }),
                     ]),

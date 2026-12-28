@@ -50,6 +50,18 @@ create table if not exists public.durtmeler (
 create index if not exists durtmeler_to_created_idx on public.durtmeler (to_id, created_at);
 create index if not exists durtmeler_created_idx on public.durtmeler (created_at);
 
+-- Aynı hesabı kullanan ek cihazlar (ör. telefon + bilgisayar). Her cihazın kendi anonim girişi vardır; hesabın
+-- sahibi cihazın girişi profiles.id'dir, ek cihazlar buradan o hesaba bağlanır (cihaz_bagla). İşlevler kimliği
+-- _kim() ile bulur: bağlı cihazsa hesabın kimliği, değilse kendi girişi.
+create table if not exists public.cihazlar (
+  uid        uuid primary key references auth.users(id) on delete cascade,
+  profil     uuid not null references public.profiles(id) on delete cascade on update cascade,
+  created_at timestamptz not null default now()
+);
+create index if not exists cihazlar_profil_idx on public.cihazlar (profil);
+alter table public.cihazlar enable row level security;
+revoke all on public.cihazlar from anon, authenticated;
+
 alter table public.profiles        enable row level security;
 alter table public.friendships     enable row level security;
 alter table public.friend_requests enable row level security;
@@ -72,9 +84,15 @@ language sql stable set search_path = public, extensions as $$
   select encode(digest(upper(regexp_replace(coalesce(p, ''), '[^A-Za-z0-9]', '', 'g')), 'sha256'), 'hex')
 $$;
 
+-- Bu girişin hesabı: ek cihazsa bağlı olduğu hesap, değilse kendisi (giriş yoksa null).
+create or replace function public._kim() returns uuid
+language sql stable security definer set search_path = public as $$
+  select coalesce((select c.profil from cihazlar c where c.uid = auth.uid()), auth.uid())
+$$;
+
 create or replace function public._me() returns uuid
 language plpgsql stable security definer set search_path = public as $$
-declare uid uuid := auth.uid();
+declare uid uuid := _kim();
 begin
   if uid is null then raise exception 'giris_yok'; end if;
   if not exists (select 1 from profiles where id = uid) then raise exception 'profil_yok'; end if;
@@ -92,7 +110,7 @@ language plpgsql security definer set search_path = public, extensions as $$
 declare uid uuid := auth.uid(); n text := btrim(coalesce(p_nick, '')); c text; r text; pr profiles;
 begin
   if uid is null then raise exception 'giris_yok'; end if;
-  select * into pr from profiles where id = uid;
+  select * into pr from profiles where id = _kim();
   if found then return json_build_object('nick', pr.nick, 'code', pr.code, 'recovery', null); end if;
   if char_length(n) < 3 or char_length(n) > 16 then raise exception 'ad_uzunluk'; end if;
   loop c := _rand_code(6); exit when not exists (select 1 from profiles where code = c); end loop;
@@ -130,8 +148,30 @@ begin
   select * into old from profiles where recovery_hash = _hash(p_recovery);
   if not found then return json_build_object('ok', false); end if;
   if old.id = uid then return json_build_object('ok', true, 'nick', old.nick, 'code', old.code); end if;
+  delete from cihazlar c where c.uid = claim_account.uid;   -- ek cihazdıysa artık hesabın sahibi olacak
   delete from profiles where id = uid;
   update profiles set id = uid, last_seen = now(), bildirim_hash = null where id = old.id;
+  return json_build_object('ok', true, 'nick', old.nick, 'code', old.code);
+end $$;
+
+-- Ek cihaz: kurtarma koduyla bu girişi hesaba BAĞLA (hesap taşınmaz; öteki cihazlar çalışmaya devam eder, hepsi
+-- aynı ilerlemeyi ve arkadaşları görür). Bu cihazda yeni açılmış bir hesap varsa o silinir. Hesap başına en çok
+-- 5 ek cihaz. Dönen: {ok, nick, code} ya da {ok:false} (kod yanlış), {ok:false, msg:'cok_cihaz'}.
+create or replace function public.cihaz_bagla(p_recovery text) returns json
+language plpgsql security definer set search_path = public, extensions as $$
+declare uid uuid := auth.uid(); old profiles;
+begin
+  if uid is null then raise exception 'giris_yok'; end if;
+  select * into old from profiles where recovery_hash = _hash(p_recovery);
+  if not found then return json_build_object('ok', false); end if;
+  if old.id = uid or exists (select 1 from cihazlar c where c.uid = cihaz_bagla.uid and c.profil = old.id) then
+    return json_build_object('ok', true, 'nick', old.nick, 'code', old.code); end if;
+  if (select count(*) from cihazlar c where c.profil = old.id) >= 5 then
+    return json_build_object('ok', false, 'msg', 'cok_cihaz'); end if;
+  delete from cihazlar c where c.uid = cihaz_bagla.uid;
+  delete from profiles where id = uid;
+  insert into cihazlar (uid, profil) values (uid, old.id);
+  update profiles set last_seen = now() where id = old.id;
   return json_build_object('ok', true, 'nick', old.nick, 'code', old.code);
 end $$;
 
@@ -140,7 +180,7 @@ language plpgsql security definer set search_path = public as $$
 declare uid uuid := auth.uid();
 begin
   if uid is null then raise exception 'giris_yok'; end if;
-  delete from profiles where id = uid;     -- arkadaşlıklar, istekler, yedek de silinir
+  delete from profiles where id = _kim();  -- arkadaşlıklar, istekler, yedek, ek cihaz bağları da silinir
   delete from auth.users where id = uid;
 end $$;
 
@@ -165,7 +205,7 @@ end $$;
 
 create or replace function public.get_backup() returns jsonb
 language sql stable security definer set search_path = public as $$
-  select data from backups where user_id = auth.uid()
+  select data from backups where user_id = _kim()
 $$;
 
 -- ---------- arkadaşlık ----------
@@ -234,28 +274,30 @@ end $$;
 create or replace function public.dashboard() returns json
 language sql stable security definer set search_path = public as $$
   select json_build_object(
-    'me', (select json_build_object('id', p.id, 'nick', p.nick, 'code', p.code) from profiles p where p.id = auth.uid()),
+    'me', (select json_build_object('id', p.id, 'nick', p.nick, 'code', p.code) from profiles p where p.id = _kim()),
     'friends', coalesce((select json_agg(json_build_object('id', p.id, 'nick', p.nick, 'stats', p.stats, 'last_seen', p.last_seen,
-                                           'durtuldu', exists (select 1 from durtmeler d where d.from_id = auth.uid() and d.to_id = p.id
+                                           'durtuldu', exists (select 1 from durtmeler d where d.from_id = _kim() and d.to_id = p.id
                                                                and d.gun = (now() at time zone 'Europe/Istanbul')::date))
                                          order by p.last_seen desc)
-                         from friendships f join profiles p on p.id = f.friend_id where f.user_id = auth.uid()), '[]'::json),
+                         from friendships f join profiles p on p.id = f.friend_id where f.user_id = _kim()), '[]'::json),
     'incoming', coalesce((select json_agg(json_build_object('id', p.id, 'nick', p.nick, 'code', p.code, 'at', r.created_at)
                                           order by r.created_at desc)
-                          from friend_requests r join profiles p on p.id = r.from_id where r.to_id = auth.uid()), '[]'::json),
+                          from friend_requests r join profiles p on p.id = r.from_id where r.to_id = _kim()), '[]'::json),
     'outgoing', coalesce((select json_agg(json_build_object('id', p.id, 'nick', p.nick, 'code', p.code, 'at', r.created_at)
                                           order by r.created_at desc)
-                          from friend_requests r join profiles p on p.id = r.to_id where r.from_id = auth.uid()), '[]'::json),
+                          from friend_requests r join profiles p on p.id = r.to_id where r.from_id = _kim()), '[]'::json),
     'durtmeler', coalesce((select json_agg(json_build_object('id', d.id, 'from', d.from_id, 'nick', p.nick, 'at', d.created_at)
                                            order by d.created_at desc)
                            from durtmeler d join profiles p on p.id = d.from_id
-                           where d.to_id = auth.uid() and d.created_at > now() - interval '24 hours'
-                             and exists (select 1 from friendships f where f.user_id = auth.uid() and f.friend_id = d.from_id)), '[]'::json)
+                           where d.to_id = _kim() and d.created_at > now() - interval '24 hours'
+                             and exists (select 1 from friendships f where f.user_id = _kim() and f.friend_id = d.from_id)), '[]'::json)
   )
 $$;
 
 -- ---------- yetkiler: yalnız giriş yapmış kullanıcılar, yalnız bu fonksiyonlar ----------
-revoke execute on function public._rand_code(int), public._hash(text), public._me(), public._fmt(text) from public, anon, authenticated;
+revoke execute on function public._rand_code(int), public._hash(text), public._me(), public._kim(), public._fmt(text) from public, anon, authenticated;
+revoke execute on function public.cihaz_bagla(text) from public, anon;
+grant execute on function public.cihaz_bagla(text) to authenticated;
 revoke execute on function public.create_profile(text), public.set_nick(text), public.new_recovery(), public.claim_account(text),
   public.delete_account(), public.push_stats(jsonb), public.push_backup(jsonb), public.get_backup(), public.send_request(text),
   public.respond_request(uuid, boolean), public.cancel_request(uuid), public.remove_friend(uuid), public.dashboard(),

@@ -496,6 +496,22 @@ class Srs {
     return YaziliSonuc(bestC == n, bestM ?? const []);
   }
 
+  // ---- çalışma süresi (günlük kayıtta: sm = kartlarda, dm = liste/dinlemede geçen ms; b0 = günün ilk çalışma anı) ----
+  static const int SURE_BOSLUK = 60000;   // iki dokunuş arası bundan uzunsa ara verilmiş sayılır, eklenmez
+  int _sonDokunus = 0;
+
+  /// Kullanıcı çalışırken her dokunuşta/tuşta çağrılır: önceki dokunuştan beri geçen süre (ara verilmediyse) bugüne eklenir.
+  void sureDokun(String alan) {
+    final t = saat(), fark = t - _sonDokunus;
+    _sonDokunus = t;
+    final dl = _harita(DAYK), g = '${today()}';
+    final e = dl[g] is Map<String, dynamic> ? dl[g] as Map<String, dynamic> : <String, dynamic>{'n': 0, 'ok': 0, 'nw': 0};
+    dl[g] = e;
+    if (sayiOf(e['b0']) == 0) e['b0'] = t;
+    if (fark > 0 && fark <= SURE_BOSLUK) e[alan] = sayiOf(e[alan]) + fark;
+    setJ(DAYK, dl);
+  }
+
   // İstatistik için ham veriler.
   Map<String, dynamic> records() => _load();
   Map<String, dynamic> daily() => _harita(DAYK);

@@ -164,6 +164,7 @@ bool Win32Window::Create(const std::wstring& title,
 
 bool Win32Window::Show() {
   // Thousand: pencere her açılışta kenarsız tam ekran açılır (F11 ile normal pencereye döner).
+  if (gizli_) return true;   // arka plan çalışması: pencere gösterilmez
   const BOOL sonuc = ShowWindow(window_handle_, SW_SHOWNORMAL);
   TamEkran(true);
   return sonuc;
