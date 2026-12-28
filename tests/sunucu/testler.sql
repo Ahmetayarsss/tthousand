@@ -138,7 +138,7 @@ exception when raise_exception then
 select set_config('request.jwt.claim.sub', :'C', false);
 select test.ok((public.claim_account('AAAA-BBBB-CCCC')->>'ok') = 'false', 'yanlış kurtarma kodu: ok false');
 select test.ok((public.claim_account(lower(:'a_kurtarma'))->>'code') = :'a_kod', 'kurtarma koduyla hesap yeni girişe taşınır (küçük harf de olur)');
-select test.ok((public.get_backup() #>> '{keys,ox3000_srs_v1,1|apple,b}') = '3', 'taşınan hesapta yedek de gelir');
+select test.ok((public.get_backup() #>> '{keys,ox3000_srs_v1,1|apple,b}') = '4', 'taşınan hesapta yedek de gelir (ek cihazın yazdığı son hâl)');
 select test.ok(json_array_length(public.dashboard()->'friends') = 1, 'taşınan hesapta arkadaşlar da gelir');
 reset role;
 set role anon;
