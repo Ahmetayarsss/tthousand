@@ -70,7 +70,10 @@ Future<void> _arkaPlan(List<String> args) async {
     } else {
       await HESAP.esitle(true).timeout(const Duration(seconds: 60));
     }
-  } catch (_) {}
+  } catch (e) {
+    final m = e.toString();
+    try { OXLOG.add('hesap_hata', {'f': 'arka', 'm': m.length > 120 ? m.substring(0, 120) : m}); } catch (_) {}
+  }
   try { kopruYaz(); } catch (_) {}
   try { await hepsiniYaz().timeout(const Duration(seconds: 10)); } catch (_) {}
   exit(0);
